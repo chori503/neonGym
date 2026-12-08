@@ -1,0 +1,127 @@
+/* ==========================================================
+   Neon Gym - estilos de la interfaz administrativa
+   Base Bootstrap 5; aquí solo la identidad visual y el layout.
+   ========================================================== */
+:root {
+    --ng-sidebar-bg: #0e1020;
+    --ng-sidebar-border: #1f2340;
+    --ng-neon: #19e3c1;          /* acento principal */
+    --ng-neon-alt: #ff3ea5;      /* acento secundario */
+    --ng-content-bg: #f4f5fa;
+    --ng-sidebar-width: 248px;
+
+    --bs-primary: #0f9d87;
+    --bs-primary-rgb: 15, 157, 135;
+    --bs-link-color: #0d8a76;
+    --bs-link-hover-color: #096b5c;
+    --bs-body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body { background: var(--ng-content-bg); }
+
+/* ---------- Layout ---------- */
+.app-shell { display: flex; min-height: 100vh; }
+
+.app-sidebar {
+    background: var(--ng-sidebar-bg);
+    color: #e6e8f2;
+    border-right: 1px solid var(--ng-sidebar-border);
+}
+@media (min-width: 992px) {
+    .app-sidebar {
+        width: var(--ng-sidebar-width);
+        flex: 0 0 var(--ng-sidebar-width);
+        position: sticky;
+        top: 0;
+        height: 100vh;
+    }
+    .app-sidebar .offcanvas-header { padding: 1.5rem 1.25rem 1rem; }
+    .app-sidebar .offcanvas-body { padding: 0 1rem 1.25rem; }
+}
+
+.app-main { flex: 1 1 auto; min-width: 0; }
+.app-content { padding: 1.75rem; max-width: 1400px; }
+@media (max-width: 575.98px) { .app-content { padding: 1rem; } }
+
+.app-topbar {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    background: var(--ng-sidebar-bg);
+    padding: .25rem .75rem;
+}
+
+/* ---------- Marca ---------- */
+.brand {
+    font-weight: 800;
+    letter-spacing: .12em;
+    color: #fff;
+    font-size: 1.15rem;
+}
+.brand span { color: var(--ng-neon); text-shadow: 0 0 12px rgba(25, 227, 193, .55); }
+.brand .bi { color: var(--ng-neon-alt); }
+
+/* ---------- Navegación ---------- */
+.app-nav .nav-link {
+    color: #aeb3cc;
+    border-radius: .5rem;
+    padding: .6rem .85rem;
+    margin-bottom: .15rem;
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    transition: background-color .15s, color .15s;
+}
+.app-nav .nav-link:hover { color: #fff; background: rgba(255, 255, 255, .06); }
+.app-nav .nav-link.active {
+    color: #fff;
+    background: rgba(25, 227, 193, .12);
+    box-shadow: inset 3px 0 0 var(--ng-neon);
+}
+.app-nav .nav-link.active .bi { color: var(--ng-neon); }
+
+/* ---------- Componentes ---------- */
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-bottom: 1.5rem;
+}
+
+.card { border: 0; border-radius: .75rem; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); }
+
+.btn-primary {
+    --bs-btn-bg: #0f9d87;
+    --bs-btn-border-color: #0f9d87;
+    --bs-btn-hover-bg: #0d8a76;
+    --bs-btn-hover-border-color: #0d8a76;
+    --bs-btn-active-bg: #0b7666;
+    --bs-btn-active-border-color: #0b7666;
+    --bs-btn-disabled-bg: #0f9d87;
+    --bs-btn-disabled-border-color: #0f9d87;
+}
+
+.table > :not(caption) > * > * { padding: .7rem .75rem; }
+.table thead th {
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #6b7085;
+    font-weight: 600;
+}
+
+/* ---------- Login ---------- */
+.auth-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+        radial-gradient(circle at 15% 20%, rgba(25, 227, 193, .18), transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(255, 62, 165, .16), transparent 40%),
+        var(--ng-sidebar-bg);
+    padding: 1rem;
+}
+.auth-card { width: 100%; max-width: 400px; }

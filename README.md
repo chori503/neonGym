@@ -1,0 +1,126 @@
+# Neon Gym — Sistema de Control de Membresías
+
+Aplicación web para administrar los clientes, planes de membresía, membresías y pagos del gimnasio **Neon Gym**.
+
+Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
+
+> **Estado del desarrollo:** etapa 1 de 8 completada (base del proyecto, base de datos y migraciones).
+> Las funcionalidades se documentan aquí a medida que se implementan y prueban.
+
+---
+
+## Tecnologías
+
+| Capa | Tecnología |
+|---|---|
+| Lenguaje | Java 21 |
+| Framework | Spring Boot 3.5 (Web, Data JPA, Validation, Security) |
+| Vistas | Thymeleaf + Bootstrap 5 (servido localmente vía WebJars) |
+| Base de datos | PostgreSQL 16 (Docker Compose) |
+| Migraciones | Flyway |
+| Build | Maven (Maven Wrapper incluido) |
+| Pruebas | JUnit 5, Spring Boot Test, Testcontainers, JaCoCo |
+
+## Arquitectura
+
+Monolito por capas con renderizado en servidor:
+
+```
+Navegador → Spring Security → controller → service → repository → entity ↔ PostgreSQL
+```
+
+- `controller`: recibe DTOs validados y prepara vistas; sin lógica de negocio.
+- `service`: reglas de negocio y transacciones.
+- `repository`: Spring Data JPA (consultas parametrizadas).
+- `entity`, `dto`, `config`, `exception`, `validation`: según su nombre.
+
+## Requisitos previos
+
+- **JDK 21** (variable `JAVA_HOME` apuntando al JDK).
+- **Docker Desktop** en ejecución (para la base de datos y para las pruebas).
+- No es necesario instalar Maven: se usa `mvnw.cmd`.
+
+## Configuración del entorno
+
+1. Copiar `.env.example` como `.env` y cambiar la contraseña (el script `iniciar-db.cmd` lo copia automáticamente si no existe).
+2. La aplicación lee el mismo `.env` (`spring.config.import`), por lo que la base de datos y la aplicación comparten credenciales sin escribirlas en el código.
+
+Variables:
+
+| Variable | Uso | Valor por defecto |
+|---|---|---|
+| `POSTGRES_DB` | Nombre de la base de datos | `neongym` |
+| `POSTGRES_USER` | Usuario de PostgreSQL | `neongym` |
+| `POSTGRES_PASSWORD` | Contraseña de PostgreSQL | *(sin valor)* |
+| `POSTGRES_PORT` | Puerto publicado | `5432` |
+| `DB_HOST` | Host de la BD (solo la app) | `localhost` |
+| `SERVER_PORT` | Puerto de la aplicación | `8080` |
+
+## Iniciar y detener PostgreSQL
+
+**Iniciar:** doble clic en `iniciar-db.cmd` (o ejecutarlo desde CMD). El script:
+1. Verifica que Docker esté instalado y que Docker Desktop esté en ejecución.
+2. Crea `.env` desde `.env.example` si no existe.
+3. Ejecuta `docker compose up -d`.
+4. Espera a que el healthcheck de PostgreSQL indique `healthy` (máx. ~60 s).
+5. Informa el resultado y cómo detener la base de datos.
+
+**Detener:** doble clic en `detener-db.cmd`. Ejecuta `docker compose down` **sin** `-v`: los datos se conservan en el volumen `neongym-pgdata`.
+
+Para borrar todos los datos (irreversible): `docker compose down -v`.
+
+Ambos scripts aceptan `--no-pause` para usarlos desde otra consola o script.
+
+## Migraciones (Flyway)
+
+El esquema se administra **exclusivamente** con Flyway (`src/main/resources/db/migration`). Hibernate usa `ddl-auto=validate`: solo comprueba que las entidades coincidan con las tablas.
+
+- Las migraciones se aplican **automáticamente al iniciar la aplicación**.
+- Una migración ya aplicada nunca se edita; los cambios se hacen con una nueva versión `V{n}__descripcion.sql`.
+- Para ver el estado: `docker exec neongym-postgres psql -U neongym -d neongym -c "select version, description, success from flyway_schema_history"`.
+
+| Versión | Contenido |
+|---|---|
+| V1 | Tabla `users` (roles ADMIN/EMPLOYEE) |
+| V2 | Tabla `clients` (documento y correo únicos) |
+| V3 | Tabla `membership_plans` |
+| V4 | Tabla `memberships` (restricción que impide membresías traslapadas por cliente) |
+| V5 | Tabla `payments` (monto > 0, referencia única) |
+
+## Iniciar la aplicación
+
+```cmd
+iniciar-db.cmd
+mvnw.cmd spring-boot:run
+```
+
+Abrir <http://localhost:8080>.
+
+## Pruebas
+
+Requieren Docker Desktop en ejecución: las pruebas de integración levantan un PostgreSQL 16 temporal con **Testcontainers** y aplican las migraciones reales.
+
+```cmd
+mvnw.cmd verify
+```
+
+- Resultados: `target/surefire-reports/`
+- Cobertura (JaCoCo): `target/site/jacoco/index.html`
+
+## Decisiones técnicas
+
+- **Estado de membresía calculado, no almacenado.** ACTIVA / PRÓXIMA A VENCER / VENCIDA / PROGRAMADA se derivan de las fechas y de la fecha actual; guardarlo provocaría datos desactualizados. Solo se almacena la cancelación.
+- **Fecha de fin inclusiva:** `fin = inicio + duración − 1` (un plan de 30 días que inicia el día 1 vence el día 30).
+- **Traslapes impedidos en la base de datos** con una restricción `EXCLUDE USING gist` (extensión `btree_gist`), además de la validación en el servicio.
+- **El pago se relaciona con el cliente a través de la membresía**, evitando una columna redundante que podría quedar inconsistente.
+- **Montos en `NUMERIC(10,2)`** y `BigDecimal` en Java (sin errores de redondeo de punto flotante).
+- **Testcontainers en lugar de H2:** las migraciones usan funciones propias de PostgreSQL; probar contra el motor real da resultados fiables.
+- **Bootstrap mediante WebJars:** la interfaz funciona sin conexión a internet.
+- **Zona horaria `America/El_Salvador`** mediante un bean `Clock`, que además permite fijar la fecha en las pruebas.
+
+## Problemas encontrados durante el desarrollo
+
+| Problema | Solución |
+|---|---|
+| El JDK 21 estaba instalado (descargado por el IDE) pero no en el `PATH` ni en `JAVA_HOME`. | Se configuró `JAVA_HOME` y el `PATH` del usuario. |
+| Maven no estaba instalado. | Se generó el Maven Wrapper (`mvnw.cmd`) con una distribución de Maven ya presente en la caché local. |

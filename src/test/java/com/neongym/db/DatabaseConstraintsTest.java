@@ -1,0 +1,114 @@
+package com.neongym.db;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.neongym.support.IntegrationTest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * Comprueba directamente en PostgreSQL las restricciones de integridad definidas por Flyway.
+ * Son la última línea de defensa si una validación de la aplicación fallara.
+ */
+@IntegrationTest
+class DatabaseConstraintsTest {
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private long userId;
+    private long clientId;
+    private long planId;
+
+    @BeforeEach
+    void setUp() {
+        jdbc.execute("TRUNCATE payments, memberships, membership_plans, clients, users RESTART IDENTITY CASCADE");
+        userId = insert("INSERT INTO users (username, password_hash, full_name, role) "
+                + "VALUES ('tester', 'x', 'Usuario Prueba', 'ADMIN') RETURNING id");
+        clientId = insert("INSERT INTO clients (first_name, last_name, document_number) "
+                + "VALUES ('Ana', 'Prueba', '00000001-1') RETURNING id");
+        planId = insert("INSERT INTO membership_plans (name, duration_days, price) "
+                + "VALUES ('Mensual', 30, 25.00) RETURNING id");
+    }
+
+    @Test
+    void rejectsDuplicateClientDocument() {
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO clients (first_name, last_name, document_number) "
+                + "VALUES ('Otro', 'Cliente', '00000001-1')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void rejectsDuplicateEmailIgnoringCase() {
+        jdbc.update("UPDATE clients SET email = 'ana@example.com' WHERE id = ?", clientId);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO clients (first_name, last_name, document_number, email) "
+                + "VALUES ('Otra', 'Persona', '00000002-2', 'ANA@example.com')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void rejectsPlanWithNonPositiveDurationOrNegativePrice() {
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO membership_plans (name, duration_days, price) VALUES ('Malo', 0, 10)"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO membership_plans (name, duration_days, price) VALUES ('Malo2', 30, -1)"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void rejectsMembershipEndingBeforeItStarts() {
+        assertThatThrownBy(() -> insertMembership("2026-03-10", "2026-03-01", false))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void rejectsOverlappingMembershipsForSameClient() {
+        insertMembership("2026-01-01", "2026-01-30", false);
+
+        assertThatThrownBy(() -> insertMembership("2026-01-30", "2026-02-28", false))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void allowsConsecutiveOrCancelledOverlappingMemberships() {
+        insertMembership("2026-01-01", "2026-01-30", false);
+
+        assertThatCode(() -> insertMembership("2026-01-31", "2026-03-01", false)).doesNotThrowAnyException();
+        assertThatCode(() -> insertMembership("2026-01-15", "2026-02-13", true)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsNonPositivePaymentAndDuplicateReference() {
+        long membershipId = insertMembership("2026-01-01", "2026-01-30", false);
+
+        assertThatThrownBy(() -> insertPayment(membershipId, "0.00", null))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        insertPayment(membershipId, "10.00", "TRX-100");
+        assertThatThrownBy(() -> insertPayment(membershipId, "5.00", "trx-100"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private long insertMembership(String start, String end, boolean cancelled) {
+        return jdbc.queryForObject("""
+                INSERT INTO memberships (client_id, plan_id, start_date, end_date, applied_price,
+                                         cancelled, cancelled_at, created_by)
+                VALUES (?, ?, ?::date, ?::date, 25.00, ?, CASE WHEN ? THEN now() END, ?)
+                RETURNING id
+                """, Long.class, clientId, planId, start, end, cancelled, cancelled, userId);
+    }
+
+    private void insertPayment(long membershipId, String amount, String reference) {
+        jdbc.update("INSERT INTO payments (membership_id, amount, payment_date, method, reference, registered_by) "
+                + "VALUES (?, ?::numeric, CURRENT_DATE, 'CASH', ?, ?)", membershipId, amount, reference, userId);
+    }
+
+    private long insert(String sql) {
+        return jdbc.queryForObject(sql, Long.class);
+    }
+}

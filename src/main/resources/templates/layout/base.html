@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!--
+  Layout común. Uso desde una vista:
+    <html th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'clients')}">
+  El tercer parámetro marca la opción activa del menú lateral.
+-->
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:fragment="layout(title, content, active)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:replace="${title}">Neon Gym</title>
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap-icons/font/bootstrap-icons.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<div class="app-shell">
+
+    <!-- Menú lateral (offcanvas en pantallas pequeñas) -->
+    <aside class="offcanvas-lg offcanvas-start app-sidebar" tabindex="-1" id="sidebar" aria-labelledby="sidebarLabel">
+        <div class="offcanvas-header">
+            <span class="brand" id="sidebarLabel"><i class="bi bi-lightning-charge-fill"></i> NEON<span>GYM</span></span>
+            <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas"
+                    data-bs-target="#sidebar" aria-label="Cerrar"></button>
+        </div>
+        <div class="offcanvas-body d-flex flex-column">
+            <nav class="nav flex-column app-nav">
+                <a class="nav-link" th:classappend="${active == 'dashboard'} ? 'active'" th:href="@{/}">
+                    <i class="bi bi-speedometer2"></i> Dashboard</a>
+                <a class="nav-link" th:classappend="${active == 'clients'} ? 'active'" th:href="@{/clients}">
+                    <i class="bi bi-people"></i> Clientes</a>
+                <a class="nav-link" th:classappend="${active == 'plans'} ? 'active'" th:href="@{/plans}">
+                    <i class="bi bi-card-checklist"></i> Planes</a>
+                <a class="nav-link" th:classappend="${active == 'memberships'} ? 'active'" th:href="@{/memberships}">
+                    <i class="bi bi-person-badge"></i> Membresías</a>
+                <a class="nav-link" th:classappend="${active == 'payments'} ? 'active'" th:href="@{/payments}">
+                    <i class="bi bi-cash-coin"></i> Pagos</a>
+                <a class="nav-link" sec:authorize="hasRole('ADMIN')"
+                   th:classappend="${active == 'users'} ? 'active'" th:href="@{/users}">
+                    <i class="bi bi-shield-lock"></i> Usuarios</a>
+            </nav>
+
+            <div class="mt-auto pt-3 border-top border-secondary-subtle" sec:authorize="isAuthenticated()">
+                <div class="small text-secondary mb-2">
+                    <i class="bi bi-person-circle"></i>
+                    <span sec:authentication="name">usuario</span>
+                </div>
+                <form th:action="@{/logout}" method="post">
+                    <button type="submit" class="btn btn-outline-light btn-sm w-100">
+                        <i class="bi bi-box-arrow-right"></i> Cerrar sesión
+                    </button>
+                </form>
+            </div>
+        </div>
+    </aside>
+
+    <div class="app-main">
+        <header class="app-topbar d-lg-none">
+            <button class="btn btn-link text-light" type="button" data-bs-toggle="offcanvas"
+                    data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Abrir menú">
+                <i class="bi bi-list fs-3"></i>
+            </button>
+            <span class="brand"><i class="bi bi-lightning-charge-fill"></i> NEON<span>GYM</span></span>
+        </header>
+
+        <div class="app-content container-fluid">
+            <div th:replace="~{fragments/alerts :: alerts}"></div>
+            <th:block th:replace="${content}"></th:block>
+        </div>
+    </div>
+</div>
+
+<script th:src="@{/webjars/bootstrap/js/bootstrap.bundle.min.js}"></script>
+<script th:src="@{/js/app.js}"></script>
+</body>
+</html>

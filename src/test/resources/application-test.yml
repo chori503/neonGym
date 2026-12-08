@@ -1,0 +1,8 @@
+# Perfil de pruebas: el datasource lo proporciona Testcontainers (@ServiceConnection).
+spring:
+  thymeleaf:
+    cache: true
+logging:
+  level:
+    org.testcontainers: WARN
+    com.github.dockerjava: WARN

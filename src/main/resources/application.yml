@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: neongym
+  # Reutiliza las mismas variables del archivo .env que usa docker-compose.
+  # "optional": si no existe .env se usan los valores por defecto de abajo.
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:neongym}
+    username: ${POSTGRES_USER:neongym}
+    password: ${POSTGRES_PASSWORD:}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # El esquema lo administra exclusivamente Flyway; Hibernate solo lo valida.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: America/El_Salvador
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  thymeleaf:
+    cache: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      timeout: 30m
+  error:
+    # No exponer detalles internos al usuario
+    include-stacktrace: never
+    include-message: never
+    include-exception: false
+    include-binding-errors: never
+
+app:
+  # Zona horaria usada para calcular "hoy" (vencimientos, dashboard)
+  timezone: America/El_Salvador
+  # Días de anticipación para considerar una membresía "próxima a vencer"
+  expiring-soon-days: 5
+
+logging:
+  level:
+    org.flywaydb: INFO
