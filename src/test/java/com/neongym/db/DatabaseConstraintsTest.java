@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.neongym.support.IntegrationTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,16 @@ class DatabaseConstraintsTest {
                 + "VALUES ('Ana', 'Prueba', '00000001-1') RETURNING id");
         planId = insert("INSERT INTO membership_plans (name, duration_days, price) "
                 + "VALUES ('Mensual', 30, 25.00) RETURNING id");
+    }
+
+    /**
+     * Esta es la única prueba que confirma (commit) datos; el resto usa @Transactional y revierte.
+     * Se limpia al terminar para que las demás pruebas partan de tablas vacías.
+     */
+    @AfterEach
+    void cleanUp() {
+        jdbc.execute("TRUNCATE payments, memberships, membership_plans, clients RESTART IDENTITY CASCADE");
+        jdbc.update("DELETE FROM users WHERE username = 'db-tester'");
     }
 
     @Test

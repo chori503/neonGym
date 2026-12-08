@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'plans')}">
+<head>
+    <title>Planes · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <h1 class="h3 mb-0">Planes de membresía</h1>
+            <p class="text-secondary mb-0 small">Duración y precio de cada plan</p>
+        </div>
+        <a sec:authorize="hasRole('ADMIN')" th:href="@{/plans/new}" class="btn btn-primary">
+            <i class="bi bi-plus-lg"></i> Nuevo plan</a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form th:action="@{/plans}" method="get" class="row g-2 mb-3">
+                <div class="col-sm-6 col-md-4">
+                    <select name="status" class="form-select" aria-label="Estado" onchange="this.form.submit()">
+                        <option value="all" th:selected="${status == 'all'}">Todos los planes</option>
+                        <option value="active" th:selected="${status == 'active'}">Activos</option>
+                        <option value="inactive" th:selected="${status == 'inactive'}">Inactivos</option>
+                    </select>
+                </div>
+                <noscript><div class="col-auto"><button class="btn btn-outline-secondary">Filtrar</button></div></noscript>
+            </form>
+
+            <div th:if="${#lists.isEmpty(plans)}" class="text-center text-secondary py-5">
+                <i class="bi bi-card-checklist fs-2 d-block mb-2"></i>
+                <span th:if="${status == 'all'}">Aún no hay planes registrados.</span>
+                <span th:unless="${status == 'all'}">No hay planes con el estado seleccionado.</span>
+            </div>
+
+            <div class="table-responsive" th:unless="${#lists.isEmpty(plans)}">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>Plan</th>
+                        <th class="text-end">Duración</th>
+                        <th class="text-end">Precio</th>
+                        <th>Estado</th>
+                        <th class="text-end" sec:authorize="hasRole('ADMIN')">Acciones</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="p : ${plans}">
+                        <td>
+                            <div class="fw-semibold" th:text="${p.name}">Mensual</div>
+                            <div class="small text-secondary" th:if="${p.description}" th:text="${p.description}">Descripción</div>
+                        </td>
+                        <td class="text-end text-nowrap" th:text="${p.durationDays == 1} ? '1 día' : ${p.durationDays + ' días'}">30 días</td>
+                        <td class="text-end text-nowrap fw-semibold"
+                            th:text="${'$' + #numbers.formatDecimal(p.price, 1, 'COMMA', 2, 'POINT')}">$25.00</td>
+                        <td>
+                            <span th:if="${p.active}" class="badge text-bg-success">Activo</span>
+                            <span th:unless="${p.active}" class="badge text-bg-secondary">Inactivo</span>
+                        </td>
+                        <td class="text-end text-nowrap" sec:authorize="hasRole('ADMIN')">
+                            <a th:href="@{/plans/{id}/edit(id=${p.id})}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-pencil"></i> Editar</a>
+                            <form th:if="${p.active}" th:action="@{/plans/{id}/deactivate(id=${p.id})}" method="post" class="d-inline"
+                                  th:attr="data-confirm=|¿Desactivar el plan ${p.name}? No podrá asignarse a nuevas membresías; las existentes no cambian.|">
+                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-pause-circle"></i> Desactivar</button>
+                            </form>
+                            <form th:unless="${p.active}" th:action="@{/plans/{id}/activate(id=${p.id})}" method="post" class="d-inline"
+                                  th:attr="data-confirm=|¿Activar el plan ${p.name}?|">
+                                <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-play-circle"></i> Activar</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado del desarrollo:** etapas 1 a 3 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios y clientes).
+> **Estado del desarrollo:** etapas 1 a 4 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios, clientes y planes).
 > Las funcionalidades se documentan aquí a medida que se implementan y prueban.
 
 ---
@@ -133,10 +133,18 @@ La migración V6 crea un administrador inicial para el primer ingreso:
 - La fecha de registro se asigna automáticamente con la fecha local del gimnasio y no se modifica al editar.
 - El historial de membresías y pagos del cliente se agrega en las etapas 5 y 6.
 
+### Planes de membresía (etapa 4)
+
+- Crear, consultar, actualizar y activar/desactivar planes (nombre, descripción, duración en días y precio).
+- Validaciones: nombre obligatorio y único (sin distinguir mayúsculas), duración de 1 a 3650 días, precio de $0.00 a $99,999.99 con máximo 2 decimales.
+- Los valores no numéricos muestran mensajes comprensibles (`messages.properties`) en lugar del error técnico de conversión.
+- Un plan desactivado no podrá asignarse a nuevas membresías; las ya asignadas no cambian. Cambiar el precio tampoco afecta a las membresías existentes, que guardan su propio precio aplicado.
+- EMPLOYEE solo consulta el listado: los botones de gestión no se muestran y las rutas de modificación responden 403.
+
 | Sección | ADMIN | EMPLOYEE |
 |---|---|---|
 | Dashboard, clientes, membresías, pagos | ✔ | ✔ |
-| Planes | ✔ (gestiona) | consulta *(etapa 4)* |
+| Planes | ✔ (gestiona) | solo consulta |
 | Usuarios | ✔ | ✘ (403) |
 
 ## Pruebas
@@ -161,6 +169,8 @@ mvnw.cmd verify
 | `DocumentNumbersTest` | Unitaria | DUI (dígito verificador) y otros documentos |
 | `ClientServiceTest` | Unitaria | Normalización de datos, duplicados, fecha de registro local |
 | `ClientControllerTest` | Integración | Registro, validaciones, duplicados, búsqueda, filtro, paginación, edición, 404 |
+| `PlanServiceTest` | Unitaria | Creación, actualización, nombre duplicado, precio con 2 decimales |
+| `PlanControllerTest` | Integración | Creación y actualización, datos inválidos y no numéricos, duplicados, acceso por rol |
 
 ## Decisiones técnicas
 
@@ -176,6 +186,7 @@ mvnw.cmd verify
 - **Errores de negocio en acciones** (p. ej. desactivar) redirigen a la página anterior con un mensaje; solo se usa la *ruta* del encabezado `Referer` para evitar redirecciones a sitios externos.
 - **Documento de identidad:** se valida el DUI salvadoreño con su dígito verificador y se aceptan otros documentos (pasaporte, carné de residente) con formato alfanumérico, para no excluir a clientes extranjeros.
 - **Paginación en el servidor** (Spring Data `Page`) en lugar de cargar todos los registros.
+- **Aislamiento de las pruebas:** las pruebas de integración usan `@Transactional` y se revierten al terminar; la única que confirma datos (`DatabaseConstraintsTest`) limpia sus tablas al finalizar.
 - **Entidad `UserAccount`** (tabla `users`) para no confundirla con la clase `User` de Spring Security.
 
 ## Problemas encontrados durante el desarrollo

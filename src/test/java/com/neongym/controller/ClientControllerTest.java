@@ -16,7 +16,6 @@ import com.neongym.entity.Client;
 import com.neongym.repository.ClientRepository;
 import com.neongym.support.IntegrationTest;
 import java.time.LocalDate;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -35,12 +34,6 @@ class ClientControllerTest {
 
     @Autowired
     private ClientRepository clients;
-
-    @BeforeEach
-    void cleanClients() {
-        // La prueba de restricciones de BD puede dejar clientes; cada prueba parte de una tabla conocida
-        clients.deleteAllInBatch();
-    }
 
     @Test
     void employeeRegistersClientAndSeesDetail() throws Exception {

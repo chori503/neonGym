@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'plans')}">
+<head>
+    <title th:text="${planId == null} ? 'Nuevo plan · Neon Gym' : 'Editar plan · Neon Gym'">Plan · Neon Gym</title>
+</head>
+<body>
+<main th:with="isNew=${planId == null}">
+    <div class="page-header">
+        <div>
+            <a th:href="@{/plans}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Planes</a>
+            <h1 class="h3 mb-0" th:text="${isNew} ? 'Nuevo plan' : 'Editar plan'">Nuevo plan</h1>
+        </div>
+    </div>
+
+    <div class="card form-card">
+        <div class="card-body p-4">
+            <div th:unless="${isNew}" class="alert alert-info small">
+                <i class="bi bi-info-circle"></i>
+                Los cambios de precio o duración se aplican solo a las membresías que se asignen a partir de ahora.
+            </div>
+            <form th:action="${isNew} ? @{/plans} : @{/plans/{id}(id=${planId})}" th:object="${form}"
+                  method="post" class="needs-validation" novalidate>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="name" class="form-label">Nombre <span class="text-danger">*</span></label>
+                        <input type="text" id="name" th:field="*{name}" class="form-control"
+                               th:classappend="${#fields.hasErrors('name')} ? 'is-invalid'"
+                               required maxlength="80" placeholder="Ej.: Mensual" autocomplete="off">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('name')}">El nombre es obligatorio.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="durationDays" class="form-label">Duración (días) <span class="text-danger">*</span></label>
+                        <input type="number" id="durationDays" th:field="*{durationDays}" class="form-control"
+                               th:classappend="${#fields.hasErrors('durationDays')} ? 'is-invalid'"
+                               required min="1" max="3650" step="1" placeholder="30">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('durationDays')}" th:errors="*{durationDays}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('durationDays')}">Ingrese de 1 a 3650 días.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="price" class="form-label">Precio (USD) <span class="text-danger">*</span></label>
+                        <div class="input-group has-validation">
+                            <span class="input-group-text">$</span>
+                            <input type="number" id="price" th:field="*{price}" class="form-control"
+                                   th:classappend="${#fields.hasErrors('price')} ? 'is-invalid'"
+                                   required min="0" max="99999.99" step="0.01" placeholder="25.00">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('price')}" th:errors="*{price}"></div>
+                            <div class="invalid-feedback" th:unless="${#fields.hasErrors('price')}">Ingrese un precio entre $0.00 y $99,999.99.</div>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label for="description" class="form-label">Descripción</label>
+                        <textarea id="description" th:field="*{description}" class="form-control" rows="3" maxlength="500"
+                                  th:classappend="${#fields.hasErrors('description')} ? 'is-invalid'"
+                                  placeholder="Beneficios incluidos, horarios, etc."></textarea>
+                        <div class="invalid-feedback" th:errors="*{description}"></div>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar</button>
+                    <a th:href="@{/plans}" class="btn btn-outline-secondary">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+</body>
+</html>
