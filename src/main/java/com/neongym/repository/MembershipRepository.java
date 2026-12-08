@@ -1,6 +1,7 @@
 package com.neongym.repository;
 
 import com.neongym.entity.Membership;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -60,4 +61,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
                 OR LOWER(c.documentNumber) LIKE :pattern ESCAPE '\\')
             """)
     Page<Membership> findWithPendingBalance(@Param("pattern") String pattern, Pageable pageable);
+
+    /** Suma de precios aplicados de las membresías no canceladas (lo que se debe cobrar en total). */
+    @Query("SELECT COALESCE(SUM(m.appliedPrice), 0) FROM Membership m WHERE m.cancelled = false")
+    BigDecimal sumAppliedPriceOfNonCancelled();
 }

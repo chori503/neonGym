@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado del desarrollo:** etapas 1 a 6 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios, clientes, planes, membresías y pagos).
+> **Estado del desarrollo:** etapas 1 a 7 de 8 completadas (todas las funcionalidades; falta la etapa 8: métricas y documentación final).
 > Las funcionalidades se documentan aquí a medida que se implementan y prueban.
 
 ---
@@ -87,6 +87,7 @@ El esquema se administra **exclusivamente** con Flyway (`src/main/resources/db/m
 | V4 | Tabla `memberships` (restricción que impide membresías traslapadas por cliente) |
 | V5 | Tabla `payments` (monto > 0, referencia única) |
 | V6 | Usuario administrador inicial (ver credenciales de prueba) |
+| V100 *(opcional, `db/demo`)* | Datos **ficticios** de demostración; solo con el perfil `demo` |
 
 ## Iniciar la aplicación
 
@@ -97,6 +98,16 @@ mvnw.cmd spring-boot:run
 
 Abrir <http://localhost:8080>.
 
+### Datos de demostración (opcional)
+
+Para presentar el sistema con datos ya cargados, iniciar con el perfil `demo`:
+
+```cmd
+mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=demo
+```
+
+Flyway aplica además `db/demo/V100__demo_data.sql`: 5 planes, 14 clientes **ficticios** (DUI `9000000x-x` con dígito verificador válido, correos `@example.com`), membresías en todos los estados, pagos completos y parciales, y un usuario EMPLOYEE. Las fechas son relativas al día en que se aplica. Después se puede volver a iniciar sin el perfil (`spring.flyway.ignore-migration-patterns: "*:missing"`); para quitar los datos hay que recrear la base (`docker compose down -v`, borra **todo**).
+
 ### Credenciales de prueba
 
 La migración V6 crea un administrador inicial para el primer ingreso:
@@ -104,10 +115,26 @@ La migración V6 crea un administrador inicial para el primer ingreso:
 | Usuario | Contraseña | Rol |
 |---|---|---|
 | `admin` | `Admin123!` | ADMIN |
+| `empleado` | `Empleado123!` | EMPLOYEE *(solo con el perfil `demo`)* |
 
 > Son credenciales **solo para pruebas y demostración**. Cambie la contraseña desde *Usuarios → Editar → Restablecer contraseña* si la aplicación se usa fuera del entorno local.
 
 ## Funcionalidades implementadas
+
+### Dashboard (etapa 7)
+
+Indicadores calculados en cada visita con consultas a PostgreSQL (ningún valor estático):
+
+| Indicador | Cálculo |
+|---|---|
+| Clientes registrados | total de clientes (y cuántos están activos) |
+| Membresías activas | vigentes que vencen después de hoy + 5 días (y cuántas están programadas) |
+| Próximas a vencer | vigentes que vencen entre hoy y hoy + 5 días |
+| Membresías vencidas | no canceladas con fecha de fin anterior a hoy |
+| Ingresos registrados | suma de todos los pagos (y los del mes en curso) |
+| Saldo pendiente por cobrar | precios aplicados de membresías no canceladas − pagos |
+
+Además lista las 5 membresías que vencen antes (con acceso directo a **Renovar**) y los 5 últimos pagos. Cada tarjeta enlaza al listado filtrado correspondiente. El diseño sigue la convención de tarjetas de indicadores: el número en color de texto y el color de estado solo como acento con ícono y etiqueta.
 
 ### Autenticación y usuarios (etapa 2)
 
@@ -210,6 +237,9 @@ mvnw.cmd verify
 | `MembershipServiceTest` | Unitaria | Asignación, cliente/plan inactivo, rango de fechas, traslapes, sugerencia de renovación, cancelación |
 | `MembershipControllerTest` | Integración | Asignación, historial, traslapes, renovación consecutiva, fechas inválidas, filtro por estado (incluidos límites), acceso por rol |
 | `PaymentServiceTest` | Unitaria | Pago parcial y saldo exacto, sobrepago, membresía pagada/cancelada, fechas, referencia obligatoria y duplicada |
+| `DashboardServiceTest` | Integración | Cada indicador con datos conocidos, base vacía, límites y orden de las listas |
+| `DashboardControllerTest` | Integración | Estados vacíos e indicadores con formato de moneda |
+| `DemoDataMigrationTest` | Integración (BD propia, perfil `demo`) | La migración de demostración genera todos los estados, respeta las reglas (DUI válido, sin sobrepagos, correos de ejemplo) |
 | `PaymentControllerTest` | Integración | Registro parcial y total, estado de pago, montos/fechas inválidos, referencias, filtros y totales, filtros inválidos, membresías con saldo |
 
 > **Verificación de la calidad de las pruebas (prueba de mutación manual):** se cambió a propósito `>` por `>=` en el filtro SQL del estado "Activa"; `MembershipControllerTest` falló como se esperaba (una membresía que vence en 5 días aparecía como activa) y luego se restauró el código. Lo mismo se hizo con la corrección de zona horaria (`TimestampTimezoneTest`) y con la regla de sobrepago (permitiendo $1.00 de más, lo detectaron `PaymentServiceTest` y `PaymentControllerTest`).
@@ -231,6 +261,8 @@ mvnw.cmd verify
 - **Rango de la fecha de inicio** (30 días atrás / 90 adelante): permite registrar una membresía que empezó unos días antes o programar una renovación, pero evita errores de digitación (p. ej. año equivocado).
 - **Cancelar en lugar de eliminar:** las membresías no se borran para conservar el historial; la cancelación libera el periodo para una nueva asignación.
 - **Filtros por estado en SQL** (Specifications de Spring Data JPA, incluidas en Spring Data, sin dependencias adicionales) que reproducen las reglas del calculador, para paginar en la base de datos.
+- **Datos de demostración separados de las migraciones obligatorias** (`db/demo`, perfil `demo`): una instalación normal arranca sin datos ficticios, y la demostración no requiere scripts manuales.
+- **"Membresías vencidas" cuenta todas las membresías vencidas** (también las de clientes que ya renovaron), tal como lo pide el enunciado; el listado filtrado permite revisarlas.
 - **Pagos inmutables:** no se editan ni eliminan para conservar la trazabilidad de lo cobrado; por eso se pide confirmación al registrar. Como consecuencia, una membresía con pagos no puede cancelarse (requeriría un proceso de reembolso, fuera del alcance).
 - **Bloqueo pesimista** de la membresía al registrar un pago, porque la regla "la suma de pagos no supera el precio" no puede expresarse como restricción `CHECK` de una sola fila.
 - **Suma de pagos por membresía en una sola consulta agrupada** para los listados (evita una consulta por fila).
@@ -252,3 +284,4 @@ mvnw.cmd verify
 | `mvnw verify` falló al empaquetar porque la aplicación seguía ejecutándose desde el mismo `.jar` (Windows bloquea el archivo). | Detener la aplicación antes de empaquetar, o ejecutarla desde una copia del `.jar`. |
 | En las plantillas, `th:unless` junto con `th:replace` en el mismo elemento no tenía efecto (Thymeleaf procesa `th:replace` primero). | Se envolvió la inclusión en `<th:block th:unless="…">`. Detectado en revisión de código antes de ejecutar. |
 | Una aserción de la prueba del filtro por estado era siempre verdadera ("Vencida" también aparece en el menú de estados). | Se ajustó para buscar el nombre exacto del cliente en la tabla y se agregaron los casos límite. |
+| Error de compilación en una prueba nueva: `extracting("campo")` de AssertJ devuelve `Object` y no admite comparar como `long`. | Se usaron referencias de método tipadas (`MembershipView::daysToEnd`). |

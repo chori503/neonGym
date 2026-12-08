@@ -113,6 +113,19 @@ public class PaymentService {
         return repository.sumAmount(toSpecification(filter));
     }
 
+    /** Los últimos pagos registrados (por fecha de pago y orden de registro). */
+    @Transactional(readOnly = true)
+    public List<PaymentView> recent(int limit) {
+        PageRequest pageable = PageRequest.of(0, limit, Sort.by(Sort.Order.desc("paymentDate"), Sort.Order.desc("id")));
+        return repository.findAll(toSpecification(new PaymentFilter()), pageable).map(PaymentView::from).getContent();
+    }
+
+    /** Saldo pendiente de cobro de todas las membresías no canceladas. */
+    @Transactional(readOnly = true)
+    public BigDecimal pendingBalance() {
+        return memberships.sumAppliedPriceOfNonCancelled().subtract(repository.sumOfNonCancelledMemberships());
+    }
+
     @Transactional(readOnly = true)
     public List<PaymentView> historyForClient(Long clientId) {
         return repository.findByMembershipClientIdOrderByPaymentDateDescIdDesc(clientId).stream()

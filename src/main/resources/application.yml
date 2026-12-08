@@ -27,6 +27,9 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # Permite volver a arrancar sin el perfil "demo" después de haberlo usado
+    # (la migración de demostración aplicada no está en las ubicaciones por defecto).
+    ignore-migration-patterns: "*:missing"
 
   thymeleaf:
     cache: false

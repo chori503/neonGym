@@ -37,4 +37,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
     boolean existsByMembershipId(Long membershipId);
 
     boolean existsByReferenceIgnoreCase(String reference);
+
+    /** Suma de pagos de membresías no canceladas. */
+    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership.cancelled = false")
+    BigDecimal sumOfNonCancelledMemberships();
 }

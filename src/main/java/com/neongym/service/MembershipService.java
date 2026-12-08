@@ -142,6 +142,24 @@ public class MembershipService {
         return result.map(m -> toView(m, today, paid.getOrDefault(m.getId(), BigDecimal.ZERO)));
     }
 
+    /** Cantidad de membresías en un estado, calculada en la base de datos con la fecha de hoy. */
+    @Transactional(readOnly = true)
+    public long countByStatus(MembershipStatus status) {
+        LocalDate today = calculator.today();
+        return repository.count(MembershipSpecifications.hasStatus(status, today, calculator.expiringSoonLimit(today)));
+    }
+
+    /** Las próximas a vencer, de la que vence antes a la que vence después. */
+    @Transactional(readOnly = true)
+    public List<MembershipView> expiringSoon(int limit) {
+        LocalDate today = calculator.today();
+        PageRequest pageable = PageRequest.of(0, limit, Sort.by(Sort.Order.asc("endDate"), Sort.Order.asc("id")));
+        Page<Membership> result = repository.findAll(MembershipSpecifications.hasStatus(
+                MembershipStatus.EXPIRING_SOON, today, calculator.expiringSoonLimit(today)), pageable);
+        Map<Long, BigDecimal> paid = paidAmounts(result.getContent());
+        return result.map(m -> toView(m, today, paid.getOrDefault(m.getId(), BigDecimal.ZERO))).getContent();
+    }
+
     @Transactional(readOnly = true)
     public List<MembershipView> historyForClient(Long clientId) {
         LocalDate today = calculator.today();

@@ -5,12 +5,143 @@
     <title>Dashboard · Neon Gym</title>
 </head>
 <body>
-<main>
+<main th:with="s=${summary}">
     <div class="page-header">
-        <h1 class="h3 mb-0">Dashboard</h1>
+        <div>
+            <h1 class="h3 mb-0">Dashboard</h1>
+            <p class="text-secondary mb-0 small" th:text="|Datos al ${#temporals.format(s.today, 'dd/MM/yyyy')}|">Datos al 01/01/2026</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a th:href="@{/memberships/new}" class="btn btn-primary"><i class="bi bi-person-badge"></i> Asignar membresía</a>
+            <a th:href="@{/payments/new}" class="btn btn-outline-primary"><i class="bi bi-cash-coin"></i> Registrar pago</a>
+        </div>
     </div>
-    <!-- Los indicadores reales se implementan en la etapa 7 -->
-    <p class="text-secondary">Los indicadores del gimnasio se mostrarán aquí.</p>
+
+    <!-- Indicadores principales (KPI). El número usa color de texto; el color de estado es solo un acento con ícono. -->
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-xl-3">
+            <a th:href="@{/clients}" class="card stat-tile h-100 text-decoration-none">
+                <div class="card-body">
+                    <div class="stat-label"><span class="stat-icon stat-icon-neutral"><i class="bi bi-people"></i></span> Clientes registrados</div>
+                    <div class="stat-value" th:text="${s.totalClients}">0</div>
+                    <div class="stat-sub" th:text="${s.activeClients == 1} ? '1 activo' : |${s.activeClients} activos|">0 activos</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <a th:href="@{/memberships(status='active')}" class="card stat-tile h-100 text-decoration-none">
+                <div class="card-body">
+                    <div class="stat-label"><span class="stat-icon stat-icon-good"><i class="bi bi-check-circle"></i></span> Membresías activas</div>
+                    <div class="stat-value" th:text="${s.activeMemberships}">0</div>
+                    <div class="stat-sub" th:text="|Vencen en más de ${s.expiringSoonDays} días · ${s.scheduledMemberships} programadas|">—</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <a th:href="@{/memberships(status='expiring_soon')}" class="card stat-tile h-100 text-decoration-none">
+                <div class="card-body">
+                    <div class="stat-label"><span class="stat-icon stat-icon-warning"><i class="bi bi-exclamation-triangle"></i></span> Próximas a vencer</div>
+                    <div class="stat-value" th:text="${s.expiringSoonMemberships}">0</div>
+                    <div class="stat-sub" th:text="|Vencen hoy o en los próximos ${s.expiringSoonDays} días|">—</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <a th:href="@{/memberships(status='expired')}" class="card stat-tile h-100 text-decoration-none">
+                <div class="card-body">
+                    <div class="stat-label"><span class="stat-icon stat-icon-critical"><i class="bi bi-x-circle"></i></span> Membresías vencidas</div>
+                    <div class="stat-value" th:text="${s.expiredMemberships}">0</div>
+                    <div class="stat-sub">Fecha de fin anterior a hoy</div>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <a th:href="@{/payments}" class="card stat-tile h-100 text-decoration-none">
+                <div class="card-body">
+                    <div class="stat-label"><span class="stat-icon stat-icon-neutral"><i class="bi bi-cash-stack"></i></span> Ingresos registrados</div>
+                    <div class="stat-value" th:text="${'$' + #numbers.formatDecimal(s.totalIncome, 1, 'COMMA', 2, 'POINT')}">$0.00</div>
+                    <div class="stat-sub" th:text="${'Este mes: $' + #numbers.formatDecimal(s.monthIncome, 1, 'COMMA', 2, 'POINT')}">Este mes: $0.00</div>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-6">
+            <a th:href="@{/payments/new}" class="card stat-tile h-100 text-decoration-none">
+                <div class="card-body">
+                    <div class="stat-label"><span class="stat-icon stat-icon-neutral"><i class="bi bi-hourglass-split"></i></span> Saldo pendiente por cobrar</div>
+                    <div class="stat-value" th:text="${'$' + #numbers.formatDecimal(s.pendingBalance, 1, 'COMMA', 2, 'POINT')}">$0.00</div>
+                    <div class="stat-sub">Membresías no canceladas con pagos incompletos</div>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-xl-6">
+            <div class="card h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h2 class="h5 mb-0">Próximas a vencer</h2>
+                        <a th:href="@{/memberships(status='expiring_soon')}" class="small">Ver todas</a>
+                    </div>
+                    <p th:if="${#lists.isEmpty(s.expiringSoon)}" class="text-secondary mb-0">
+                        <i class="bi bi-check2-circle"></i> No hay membresías por vencer en los próximos días.</p>
+                    <div class="table-responsive" th:unless="${#lists.isEmpty(s.expiringSoon)}">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                            <tr><th>Cliente</th><th>Plan</th><th>Vence</th><th></th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="m : ${s.expiringSoon}">
+                                <td><a th:href="@{/clients/{id}(id=${m.clientId})}" class="text-decoration-none text-body fw-semibold"
+                                       th:text="${m.clientName}">Cliente</a></td>
+                                <td th:text="${m.planName}">Mensual</td>
+                                <td class="text-nowrap">
+                                    <span th:text="${#temporals.format(m.endDate, 'dd/MM/yyyy')}">01/01/2026</span>
+                                    <div class="small text-secondary" th:text="${m.remainingText()}">Vence hoy</div>
+                                </td>
+                                <td class="text-end">
+                                    <a th:href="@{/memberships/new(clientId=${m.clientId})}" class="btn btn-sm btn-outline-primary">Renovar</a>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-6">
+            <div class="card h-100">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h2 class="h5 mb-0">Últimos pagos</h2>
+                        <a th:href="@{/payments}" class="small">Ver historial</a>
+                    </div>
+                    <p th:if="${#lists.isEmpty(s.recentPayments)}" class="text-secondary mb-0">
+                        <i class="bi bi-info-circle"></i> Aún no hay pagos registrados.</p>
+                    <div class="table-responsive" th:unless="${#lists.isEmpty(s.recentPayments)}">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                            <tr><th>Fecha</th><th>Cliente</th><th>Método</th><th class="text-end">Monto</th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="p : ${s.recentPayments}">
+                                <td class="text-nowrap" th:text="${#temporals.format(p.paymentDate, 'dd/MM/yyyy')}">01/01/2026</td>
+                                <td><a th:href="@{/clients/{id}(id=${p.clientId})}" class="text-decoration-none text-body"
+                                       th:text="${p.clientName}">Cliente</a></td>
+                                <td th:text="${p.method.label}">Efectivo</td>
+                                <td class="text-end fw-semibold text-nowrap"
+                                    th:text="${'$' + #numbers.formatDecimal(p.amount, 1, 'COMMA', 2, 'POINT')}">$25.00</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </main>
 </body>
 </html>
