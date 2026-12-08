@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'clients')}">
+<head>
+    <title th:text="${clientId == null} ? 'Nuevo cliente · Neon Gym' : 'Editar cliente · Neon Gym'">Cliente · Neon Gym</title>
+</head>
+<body>
+<main th:with="isNew=${clientId == null}">
+    <div class="page-header">
+        <div>
+            <a th:href="${isNew} ? @{/clients} : @{/clients/{id}(id=${clientId})}" class="small text-decoration-none">
+                <i class="bi bi-arrow-left"></i> <span th:text="${isNew} ? 'Clientes' : 'Detalle del cliente'">Clientes</span></a>
+            <h1 class="h3 mb-0" th:text="${isNew} ? 'Nuevo cliente' : 'Editar cliente'">Nuevo cliente</h1>
+        </div>
+    </div>
+
+    <div class="card form-card">
+        <div class="card-body p-4">
+            <form th:action="${isNew} ? @{/clients} : @{/clients/{id}(id=${clientId})}" th:object="${form}"
+                  method="post" class="needs-validation" novalidate>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="firstName" class="form-label">Nombre <span class="text-danger">*</span></label>
+                        <input type="text" id="firstName" th:field="*{firstName}" class="form-control"
+                               th:classappend="${#fields.hasErrors('firstName')} ? 'is-invalid'"
+                               required maxlength="80" autocomplete="off">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('firstName')}" th:errors="*{firstName}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('firstName')}">El nombre es obligatorio.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="lastName" class="form-label">Apellido <span class="text-danger">*</span></label>
+                        <input type="text" id="lastName" th:field="*{lastName}" class="form-control"
+                               th:classappend="${#fields.hasErrors('lastName')} ? 'is-invalid'"
+                               required maxlength="80" autocomplete="off">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('lastName')}" th:errors="*{lastName}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('lastName')}">El apellido es obligatorio.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="documentNumber" class="form-label">Documento de identidad <span class="text-danger">*</span></label>
+                        <input type="text" id="documentNumber" th:field="*{documentNumber}" class="form-control"
+                               th:classappend="${#fields.hasErrors('documentNumber')} ? 'is-invalid'"
+                               required minlength="5" maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9\- ]{3,18}[A-Za-z0-9]"
+                               autocomplete="off">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('documentNumber')}" th:errors="*{documentNumber}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('documentNumber')}">
+                            Ingrese un DUI (12345678-9) u otro documento de 5 a 20 caracteres.</div>
+                        <div class="form-text">DUI con guion y dígito verificador, o pasaporte / carné de residente.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="phone" class="form-label">Teléfono</label>
+                        <input type="tel" id="phone" th:field="*{phone}" class="form-control"
+                               th:classappend="${#fields.hasErrors('phone')} ? 'is-invalid'"
+                               maxlength="20" pattern="\+?[0-9][0-9 \-]{6,18}[0-9]" placeholder="7123-4567">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('phone')}" th:errors="*{phone}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('phone')}">Teléfono no válido (ej.: 7123-4567).</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="email" class="form-label">Correo electrónico</label>
+                        <input type="email" id="email" th:field="*{email}" class="form-control"
+                               th:classappend="${#fields.hasErrors('email')} ? 'is-invalid'" maxlength="120"
+                               placeholder="nombre@ejemplo.com">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('email')}">Correo electrónico no válido.</div>
+                    </div>
+                    <div class="col-12">
+                        <label for="address" class="form-label">Dirección</label>
+                        <textarea id="address" th:field="*{address}" class="form-control" rows="2" maxlength="255"
+                                  th:classappend="${#fields.hasErrors('address')} ? 'is-invalid'"></textarea>
+                        <div class="invalid-feedback" th:errors="*{address}"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar</button>
+                    <a th:href="${isNew} ? @{/clients} : @{/clients/{id}(id=${clientId})}" class="btn btn-outline-secondary">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+</body>
+</html>

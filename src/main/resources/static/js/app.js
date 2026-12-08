@@ -19,3 +19,10 @@ document.querySelectorAll('form.needs-validation').forEach(function (form) {
         form.classList.add('was-validated');
     }, true);
 });
+
+// Al corregir un campo marcado como inválido por el servidor, se quita la marca roja
+document.addEventListener('input', function (event) {
+    if (event.target.classList && event.target.classList.contains('is-invalid')) {
+        event.target.classList.remove('is-invalid');
+    }
+});

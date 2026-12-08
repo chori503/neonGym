@@ -134,3 +134,6 @@ body { background: var(--ng-content-bg); }
 .auth-brand { color: #0e1020; font-size: 1.6rem; }
 .auth-brand span { color: #0f9d87; text-shadow: none; }
 .form-card { max-width: 860px; }
+.detail-list dt { font-weight: 500; color: #6b7085; }
+.detail-list dd { margin-bottom: .75rem; }
+.pagination { --bs-pagination-active-bg: #0f9d87; --bs-pagination-active-border-color: #0f9d87; --bs-pagination-color: #0d8a76; }

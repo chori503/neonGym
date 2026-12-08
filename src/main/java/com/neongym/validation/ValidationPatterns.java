@@ -9,6 +9,15 @@ public final class ValidationPatterns {
     /** Mínimo 8 caracteres con al menos una letra y un dígito. */
     public static final String PASSWORD = "^(?=.*[A-Za-z])(?=.*\\d).{8,72}$";
 
+    /** Nombres y apellidos: letras (con tildes), espacios, apóstrofo, punto y guion. */
+    public static final String PERSON_NAME = "^[\\p{L}][\\p{L} '.-]*$";
+
+    /** Teléfono opcional: 8 a 20 caracteres con dígitos, espacios, guiones y "+" inicial. */
+    public static final String PHONE = "^\\+?[0-9][0-9 -]{6,18}[0-9]$";
+
+    /** Correo con dominio y extensión (igual que la restricción CHECK de la base de datos). */
+    public static final String EMAIL = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
+
     private ValidationPatterns() {
     }
 }

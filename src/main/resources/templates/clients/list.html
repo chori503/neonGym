@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'clients')}">
+<head>
+    <title>Clientes · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <h1 class="h3 mb-0">Clientes</h1>
+            <p class="text-secondary mb-0 small">Socios registrados en el gimnasio</p>
+        </div>
+        <a th:href="@{/clients/new}" class="btn btn-primary"><i class="bi bi-person-plus"></i> Nuevo cliente</a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form th:action="@{/clients}" method="get" class="row g-2 mb-3" role="search">
+                <div class="col-md-6">
+                    <input type="search" name="q" th:value="${q}" class="form-control" maxlength="100"
+                           placeholder="Buscar por nombre, apellido o documento" aria-label="Buscar">
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <select name="status" class="form-select" aria-label="Estado">
+                        <option value="all" th:selected="${status == 'all'}">Todos los estados</option>
+                        <option value="active" th:selected="${status == 'active'}">Activos</option>
+                        <option value="inactive" th:selected="${status == 'inactive'}">Inactivos</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-search"></i> Buscar</button>
+                    <a th:if="${!#strings.isEmpty(q) or status != 'all'}" th:href="@{/clients}" class="btn btn-link">Limpiar</a>
+                </div>
+            </form>
+
+            <div th:if="${clients.empty}" class="text-center text-secondary py-5">
+                <i class="bi bi-people fs-2 d-block mb-2"></i>
+                <span th:if="${#strings.isEmpty(q) and status == 'all'}">Aún no hay clientes registrados.</span>
+                <span th:unless="${#strings.isEmpty(q) and status == 'all'}">No se encontraron clientes con los filtros aplicados.</span>
+            </div>
+
+            <div class="table-responsive" th:unless="${clients.empty}">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Documento</th>
+                        <th class="d-none d-md-table-cell">Teléfono</th>
+                        <th class="d-none d-lg-table-cell">Correo</th>
+                        <th>Registro</th>
+                        <th>Estado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="c : ${clients.content}">
+                        <td>
+                            <a th:href="@{/clients/{id}(id=${c.id})}" class="fw-semibold text-decoration-none text-body"
+                               th:text="${c.lastName + ', ' + c.firstName}">Pérez, Ana</a>
+                        </td>
+                        <td class="font-monospace small" th:text="${c.documentNumber}">12345678-4</td>
+                        <td class="d-none d-md-table-cell" th:text="${c.phone} ?: '—'">7000-0000</td>
+                        <td class="d-none d-lg-table-cell" th:text="${c.email} ?: '—'">correo</td>
+                        <td th:text="${#temporals.format(c.registrationDate, 'dd/MM/yyyy')}">01/01/2026</td>
+                        <td>
+                            <span th:if="${c.active}" class="badge text-bg-success">Activo</span>
+                            <span th:unless="${c.active}" class="badge text-bg-secondary">Inactivo</span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a th:href="@{/clients/{id}(id=${c.id})}" class="btn btn-sm btn-outline-secondary" title="Ver detalle">
+                                <i class="bi bi-eye"></i></a>
+                            <a th:href="@{/clients/{id}/edit(id=${c.id})}" class="btn btn-sm btn-outline-primary" title="Editar">
+                                <i class="bi bi-pencil"></i></a>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div th:replace="~{fragments/pagination :: pagination(${clients}, ${pageBaseUrl})}"></div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

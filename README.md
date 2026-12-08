@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado del desarrollo:** etapas 1 y 2 de 8 completadas (base del proyecto, migraciones, seguridad y usuarios).
+> **Estado del desarrollo:** etapas 1 a 3 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios y clientes).
 > Las funcionalidades se documentan aquí a medida que se implementan y prueban.
 
 ---
@@ -120,6 +120,19 @@ La migración V6 crea un administrador inicial para el primer ingreso:
 - Reglas: un usuario no puede desactivarse a sí mismo ni quitarse su rol de administrador, y siempre debe quedar al menos un administrador activo.
 - Páginas de error propias (403, 404, 4xx, 5xx) sin detalles técnicos.
 
+### Clientes (etapa 3)
+
+- Registro, consulta, edición y activación/desactivación de clientes (ADMIN y EMPLOYEE).
+- Búsqueda por nombre, apellido, nombre completo (en cualquier orden) o documento, con filtro por estado y paginación de 10 en 10.
+- Los comodines de SQL (`%`, `_`) escritos en la búsqueda se tratan como texto literal.
+- Validaciones (en el navegador y en el servidor):
+  - Nombre y apellido obligatorios; solo letras (con tildes), espacios, apóstrofo, punto y guion.
+  - **Documento:** DUI con **dígito verificador** (`12345678-4`) u otro documento de 5 a 20 letras/números. Se guarda en mayúsculas y se agrega el guion al DUI si falta.
+  - Teléfono y correo opcionales, con formato válido; correo guardado en minúsculas.
+  - Sin documentos ni correos duplicados (en el servicio y con índices únicos en PostgreSQL).
+- La fecha de registro se asigna automáticamente con la fecha local del gimnasio y no se modifica al editar.
+- El historial de membresías y pagos del cliente se agrega en las etapas 5 y 6.
+
 | Sección | ADMIN | EMPLOYEE |
 |---|---|---|
 | Dashboard, clientes, membresías, pagos | ✔ | ✔ |
@@ -145,6 +158,9 @@ mvnw.cmd verify
 | `UserServiceTest` | Unitaria | Reglas de negocio de usuarios |
 | `SecurityAccessTest` | Integración | Inicio/cierre de sesión, usuarios desactivados, acceso por rol, CSRF |
 | `UserControllerTest` | Integración | Gestión de usuarios, validaciones, duplicados, búsqueda sin resultados, 404 |
+| `DocumentNumbersTest` | Unitaria | DUI (dígito verificador) y otros documentos |
+| `ClientServiceTest` | Unitaria | Normalización de datos, duplicados, fecha de registro local |
+| `ClientControllerTest` | Integración | Registro, validaciones, duplicados, búsqueda, filtro, paginación, edición, 404 |
 
 ## Decisiones técnicas
 
@@ -158,6 +174,8 @@ mvnw.cmd verify
 - **Zona horaria `America/El_Salvador`** mediante un bean `Clock`, que además permite fijar la fecha en las pruebas.
 - **Reglas de acceso centralizadas** en `SecurityConfig` (por URL), en lugar de repartirlas por los controladores.
 - **Errores de negocio en acciones** (p. ej. desactivar) redirigen a la página anterior con un mensaje; solo se usa la *ruta* del encabezado `Referer` para evitar redirecciones a sitios externos.
+- **Documento de identidad:** se valida el DUI salvadoreño con su dígito verificador y se aceptan otros documentos (pasaporte, carné de residente) con formato alfanumérico, para no excluir a clientes extranjeros.
+- **Paginación en el servidor** (Spring Data `Page`) en lugar de cargar todos los registros.
 - **Entidad `UserAccount`** (tabla `users`) para no confundirla con la clase `User` de Spring Security.
 
 ## Problemas encontrados durante el desarrollo
@@ -171,3 +189,5 @@ mvnw.cmd verify
 | Errores como `/users/abc/edit` (400) mostraban la página "Whitelabel" de Spring. | Plantilla genérica `error/4xx.html`. |
 | JDK 21 advertía sobre la carga dinámica del agente de Mockito. | Mockito se carga como `-javaagent` en Surefire. |
 | La prueba de restricciones vaciaba la tabla `users` y borraba el administrador inicial que usan otras pruebas. | Se limpian solo las tablas propias de esa prueba. |
+| Dos pruebas fallaron en la primera ejecución de la etapa 3: (1) `MockMvc.param()` **agrega** un segundo valor en lugar de reemplazarlo, por lo que el documento llegaba como `"12345678-4,87654321-0"`; (2) el texto "Mostrando 1–10" estaba dividido en varios `<span>`. | (1) Se corrigió la prueba; (2) se simplificó la plantilla a un solo texto. El código de la aplicación era correcto en ambos casos. |
+| `mvnw verify` falló al empaquetar porque la aplicación seguía ejecutándose desde el mismo `.jar` (Windows bloquea el archivo). | Detener la aplicación antes de empaquetar, o ejecutarla desde una copia del `.jar`. |

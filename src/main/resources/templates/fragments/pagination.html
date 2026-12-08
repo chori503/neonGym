@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  Paginación reutilizable.
+  page: org.springframework.data.domain.Page   baseUrl: URL con filtros terminada en "?" o "&"
+-->
+<div th:fragment="pagination(page, baseUrl)"
+     class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"
+     th:if="${page.totalElements > 0}">
+    <small class="text-secondary"
+           th:text="|Mostrando ${page.number * page.size + 1}–${page.number * page.size + page.numberOfElements} de ${page.totalElements}|">
+        Mostrando 1–10 de 25</small>
+    <nav th:if="${page.totalPages > 1}" aria-label="Paginación">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item" th:classappend="${page.first} ? 'disabled'">
+                <a class="page-link" th:href="@{${baseUrl + 'page=' + (page.number - 1)}}" aria-label="Anterior">&laquo;</a>
+            </li>
+            <li class="page-item"
+                th:each="i : ${#numbers.sequence(T(java.lang.Math).max(0, page.number - 2), T(java.lang.Math).min(page.totalPages - 1, page.number + 2))}"
+                th:classappend="${i == page.number} ? 'active'">
+                <a class="page-link" th:href="@{${baseUrl + 'page=' + i}}" th:text="${i + 1}">1</a>
+            </li>
+            <li class="page-item" th:classappend="${page.last} ? 'disabled'">
+                <a class="page-link" th:href="@{${baseUrl + 'page=' + (page.number + 1)}}" aria-label="Siguiente">&raquo;</a>
+            </li>
+        </ul>
+    </nav>
+</div>
+</body>
+</html>
