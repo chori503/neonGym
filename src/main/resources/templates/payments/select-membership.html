@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'payments')}">
+<head>
+    <title>Registrar pago · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <a th:href="@{/payments}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Pagos</a>
+            <h1 class="h3 mb-0">Registrar pago</h1>
+            <p class="text-secondary mb-0 small">Paso 1 de 2: seleccione la membresía con saldo pendiente</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form th:action="@{/payments/new}" method="get" class="row g-2 mb-3" role="search">
+                <div class="col-md-8">
+                    <input type="search" name="q" th:value="${q}" class="form-control" maxlength="100" autofocus
+                           placeholder="Buscar por cliente o documento" aria-label="Buscar">
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-search"></i> Buscar</button>
+                </div>
+            </form>
+
+            <div th:if="${memberships.empty}" class="text-center text-secondary py-5">
+                <i class="bi bi-check2-circle fs-2 d-block mb-2"></i>
+                No hay membresías con saldo pendiente<span th:if="${!#strings.isEmpty(q)}"> para «<span th:text="${q}"></span>»</span>.
+            </div>
+
+            <div class="table-responsive" th:unless="${memberships.empty}">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>Cliente</th>
+                        <th>Plan y periodo</th>
+                        <th>Estado</th>
+                        <th class="text-end">Saldo pendiente</th>
+                        <th></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="m : ${memberships.content}">
+                        <td>
+                            <span class="fw-semibold" th:text="${m.clientName}">Cliente</span>
+                            <div class="small text-secondary font-monospace" th:text="${m.clientDocument}">doc</div>
+                        </td>
+                        <td>
+                            <span th:text="${m.planName}">Mensual</span>
+                            <div class="small text-secondary"
+                                 th:text="|${#temporals.format(m.startDate, 'dd/MM/yyyy')} – ${#temporals.format(m.endDate, 'dd/MM/yyyy')}|">fechas</div>
+                        </td>
+                        <td><span th:replace="~{fragments/membership :: statusBadge(${m.status})}"></span></td>
+                        <td class="text-end fw-semibold text-nowrap"
+                            th:text="${'$' + #numbers.formatDecimal(m.balance(), 1, 'COMMA', 2, 'POINT')}">$25.00</td>
+                        <td class="text-end">
+                            <a th:href="@{/payments/new(membershipId=${m.id})}" class="btn btn-sm btn-primary">
+                                Seleccionar <i class="bi bi-chevron-right"></i></a>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div th:replace="~{fragments/pagination :: pagination(${memberships}, ${pageBaseUrl})}"></div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

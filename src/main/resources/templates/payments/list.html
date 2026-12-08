@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'payments')}">
+<head>
+    <title>Pagos · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <h1 class="h3 mb-0">Pagos</h1>
+            <p class="text-secondary mb-0 small">Historial de pagos de membresías</p>
+        </div>
+        <a th:href="@{/payments/new}" class="btn btn-primary"><i class="bi bi-cash-coin"></i> Registrar pago</a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form th:action="@{/payments}" th:object="${filter}" method="get" class="row g-2 mb-3 align-items-end" role="search">
+                <div class="col-md-4">
+                    <label class="form-label small mb-1" for="q">Cliente</label>
+                    <input type="search" id="q" th:field="*{q}" class="form-control" maxlength="100"
+                           placeholder="Nombre, apellido o documento">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small mb-1" for="from">Desde</label>
+                    <input type="date" id="from" th:field="*{from}" class="form-control"
+                           th:classappend="${#fields.hasErrors('from')} ? 'is-invalid'">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small mb-1" for="to">Hasta</label>
+                    <input type="date" id="to" th:field="*{to}" class="form-control"
+                           th:classappend="${#fields.hasErrors('to')} ? 'is-invalid'">
+                </div>
+                <div class="col-sm-6 col-md-2">
+                    <label class="form-label small mb-1" for="method">Método</label>
+                    <select id="method" th:field="*{method}" class="form-select">
+                        <option value="">Todos</option>
+                        <option th:each="m : ${methods}" th:value="${m}" th:text="${m.label}">Efectivo</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-funnel"></i> Filtrar</button>
+                    <a th:unless="${filter.empty}" th:href="@{/payments}" class="btn btn-link">Limpiar</a>
+                </div>
+
+                <div class="col-12" th:if="${#fields.hasErrors('*')}">
+                    <div class="alert alert-danger py-2 mb-0 small" role="alert">
+                        <p class="mb-0" th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</p>
+                        <p class="mb-0" th:if="${#fields.hasErrors('from') or #fields.hasErrors('to')}">Ingrese fechas válidas.</p>
+                        <p class="mb-0" th:if="${#fields.hasErrors('method')}">Método de pago no válido.</p>
+                    </div>
+                </div>
+            </form>
+
+            <div th:if="${payments.empty}" class="text-center text-secondary py-5">
+                <i class="bi bi-cash-coin fs-2 d-block mb-2"></i>
+                <span th:if="${filter.empty}">Aún no hay pagos registrados.</span>
+                <span th:unless="${filter.empty}">No se encontraron pagos con los filtros aplicados.</span>
+            </div>
+
+            <th:block th:unless="${payments.empty}">
+                <div class="d-flex justify-content-end mb-2">
+                    <span class="badge text-bg-light border fs-6 fw-normal">
+                        Total filtrado: <strong th:text="${'$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}">$0.00</strong>
+                        <span class="text-secondary"
+                              th:text="${payments.totalElements == 1} ? '(1 pago)' : |(${payments.totalElements} pagos)|">(0 pagos)</span>
+                    </span>
+                </div>
+                <div th:replace="~{fragments/payment :: table(${payments.content}, true)}"></div>
+            </th:block>
+
+            <div th:replace="~{fragments/pagination :: pagination(${payments}, ${pageBaseUrl})}"></div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado del desarrollo:** etapas 1 a 5 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios, clientes, planes y membresías).
+> **Estado del desarrollo:** etapas 1 a 6 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios, clientes, planes, membresías y pagos).
 > Las funcionalidades se documentan aquí a medida que se implementan y prueban.
 
 ---
@@ -131,7 +131,7 @@ La migración V6 crea un administrador inicial para el primer ingreso:
   - Teléfono y correo opcionales, con formato válido; correo guardado en minúsculas.
   - Sin documentos ni correos duplicados (en el servicio y con índices únicos en PostgreSQL).
 - La fecha de registro se asigna automáticamente con la fecha local del gimnasio y no se modifica al editar.
-- La ficha del cliente muestra su historial de membresías (el de pagos se agrega en la etapa 6).
+- La ficha del cliente muestra su historial de membresías y de pagos.
 
 ### Planes de membresía (etapa 4)
 
@@ -159,7 +159,21 @@ La migración V6 crea un administrador inicial para el primer ingreso:
 - Reglas: sin **traslapes** con otra membresía no cancelada del cliente (validado en el servicio y por la restricción `EXCLUDE` de PostgreSQL), fecha de inicio entre 30 días atrás y 90 días adelante (configurable en `application.yml`).
 - Sugerencia de **renovación sin cortes**: si el cliente tiene una membresía vigente, la fecha propuesta es el día siguiente a su vencimiento.
 - Listado con búsqueda por cliente/documento, filtro por estado y paginación.
-- **Cancelación** solo para ADMIN y solo de membresías vigentes o programadas.
+- **Cancelación** solo para ADMIN, solo de membresías vigentes o programadas y **sin pagos registrados**.
+
+### Pagos (etapa 6)
+
+- Registro de pagos asociados a una membresía (el cliente se obtiene a través de ella), en dos pasos: elegir una membresía con **saldo pendiente** y luego registrar monto, fecha, método y referencia.
+- Métodos: **Efectivo**, **Tarjeta** y **Transferencia**. La referencia (voucher / n.º de transacción) es obligatoria para tarjeta y transferencia.
+- Reglas para evitar montos inválidos y duplicados:
+  - Monto mayor que $0.00, máximo 2 decimales y **no mayor que el saldo pendiente** (suma de pagos ≤ precio aplicado).
+  - Referencia **única** (sin distinguir mayúsculas ni espacios repetidos), también garantizada por un índice único en PostgreSQL.
+  - Fecha de pago no futura y de máximo 30 días atrás.
+  - No se registran pagos en membresías canceladas ni totalmente pagadas.
+  - Bloqueo de la membresía (`SELECT … FOR UPDATE`) durante el registro: dos pagos simultáneos no pueden superar juntos el precio.
+- **Estado de pago** de cada membresía: Pagada, Pago parcial o Pendiente de pago (con el monto pagado y el precio).
+- Historial con filtros por **cliente**, **rango de fechas** y **método**, paginación y **total de los pagos filtrados**. Los filtros inválidos (fechas mal escritas, rango invertido) muestran un mensaje en lugar de un error.
+- Los pagos registrados no se editan ni se eliminan (se confirma antes de registrar).
 
 | Sección | ADMIN | EMPLOYEE |
 |---|---|---|
@@ -195,8 +209,10 @@ mvnw.cmd verify
 | `MembershipStatusCalculatorTest` | Unitaria | Estados con fecha fija y casos límite (hoy, hoy+5, hoy+6); fin inclusivo, febrero, año bisiesto, cambio de año |
 | `MembershipServiceTest` | Unitaria | Asignación, cliente/plan inactivo, rango de fechas, traslapes, sugerencia de renovación, cancelación |
 | `MembershipControllerTest` | Integración | Asignación, historial, traslapes, renovación consecutiva, fechas inválidas, filtro por estado (incluidos límites), acceso por rol |
+| `PaymentServiceTest` | Unitaria | Pago parcial y saldo exacto, sobrepago, membresía pagada/cancelada, fechas, referencia obligatoria y duplicada |
+| `PaymentControllerTest` | Integración | Registro parcial y total, estado de pago, montos/fechas inválidos, referencias, filtros y totales, filtros inválidos, membresías con saldo |
 
-> **Verificación de la calidad de las pruebas (prueba de mutación manual):** se cambió a propósito `>` por `>=` en el filtro SQL del estado "Activa"; `MembershipControllerTest` falló como se esperaba (una membresía que vence en 5 días aparecía como activa) y luego se restauró el código. Lo mismo se hizo con la corrección de zona horaria (`TimestampTimezoneTest`).
+> **Verificación de la calidad de las pruebas (prueba de mutación manual):** se cambió a propósito `>` por `>=` en el filtro SQL del estado "Activa"; `MembershipControllerTest` falló como se esperaba (una membresía que vence en 5 días aparecía como activa) y luego se restauró el código. Lo mismo se hizo con la corrección de zona horaria (`TimestampTimezoneTest`) y con la regla de sobrepago (permitiendo $1.00 de más, lo detectaron `PaymentServiceTest` y `PaymentControllerTest`).
 
 ## Decisiones técnicas
 
@@ -215,6 +231,9 @@ mvnw.cmd verify
 - **Rango de la fecha de inicio** (30 días atrás / 90 adelante): permite registrar una membresía que empezó unos días antes o programar una renovación, pero evita errores de digitación (p. ej. año equivocado).
 - **Cancelar en lugar de eliminar:** las membresías no se borran para conservar el historial; la cancelación libera el periodo para una nueva asignación.
 - **Filtros por estado en SQL** (Specifications de Spring Data JPA, incluidas en Spring Data, sin dependencias adicionales) que reproducen las reglas del calculador, para paginar en la base de datos.
+- **Pagos inmutables:** no se editan ni eliminan para conservar la trazabilidad de lo cobrado; por eso se pide confirmación al registrar. Como consecuencia, una membresía con pagos no puede cancelarse (requeriría un proceso de reembolso, fuera del alcance).
+- **Bloqueo pesimista** de la membresía al registrar un pago, porque la regla "la suma de pagos no supera el precio" no puede expresarse como restricción `CHECK` de una sola fila.
+- **Suma de pagos por membresía en una sola consulta agrupada** para los listados (evita una consulta por fila).
 - **Aislamiento de las pruebas:** las pruebas de integración usan `@Transactional` y se revierten al terminar; la única que confirma datos (`DatabaseConstraintsTest`) limpia sus tablas al finalizar.
 - **Entidad `UserAccount`** (tabla `users`) para no confundirla con la clase `User` de Spring Security.
 

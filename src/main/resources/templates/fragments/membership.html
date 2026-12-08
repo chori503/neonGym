@@ -20,7 +20,8 @@
             <th>Periodo</th>
             <th class="text-end">Precio aplicado</th>
             <th>Estado</th>
-            <th class="text-end" sec:authorize="hasRole('ADMIN')">Acciones</th>
+            <th>Pago</th>
+            <th class="text-end">Acciones</th>
         </tr>
         </thead>
         <tbody>
@@ -42,8 +43,18 @@
                 <div class="small text-secondary" th:if="${!#strings.isEmpty(m.remainingText())}"
                      th:text="${m.remainingText()}">Vence en 3 días</div>
             </td>
-            <td class="text-end" sec:authorize="hasRole('ADMIN')">
-                <form th:if="${m.cancellable()}" th:action="@{/memberships/{id}/cancel(id=${m.id})}" method="post"
+            <td>
+                <th:block th:if="${m.status.name() != 'CANCELLED'}">
+                    <span class="badge" th:classappend="${m.paymentStatus().badgeClass}" th:text="${m.paymentStatus().label}">Pagada</span>
+                    <div class="small text-secondary text-nowrap"
+                         th:text="|${'$' + #numbers.formatDecimal(m.paidAmount, 1, 'COMMA', 2, 'POINT')} de ${'$' + #numbers.formatDecimal(m.appliedPrice, 1, 'COMMA', 2, 'POINT')}|">$0.00 de $25.00</div>
+                </th:block>
+            </td>
+            <td class="text-end text-nowrap">
+                <a th:if="${m.canReceivePayment()}" th:href="@{/payments/new(membershipId=${m.id})}"
+                   class="btn btn-sm btn-outline-primary"><i class="bi bi-cash-coin"></i> Registrar pago</a>
+                <form sec:authorize="hasRole('ADMIN')" th:if="${m.cancellable()}" class="d-inline"
+                      th:action="@{/memberships/{id}/cancel(id=${m.id})}" method="post"
                       th:attr="data-confirm=|¿Cancelar la membresía ${m.planName} de ${m.clientName}? Esta acción no se puede deshacer.|">
                     <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Cancelar</button>
                 </form>

@@ -20,6 +20,7 @@ import com.neongym.entity.Role;
 import com.neongym.entity.UserAccount;
 import com.neongym.exception.BusinessException;
 import com.neongym.repository.MembershipRepository;
+import com.neongym.repository.PaymentRepository;
 import com.neongym.repository.UserAccountRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -43,6 +44,8 @@ class MembershipServiceTest {
     @Mock
     private MembershipRepository repository;
     @Mock
+    private PaymentRepository payments;
+    @Mock
     private ClientService clientService;
     @Mock
     private PlanService planService;
@@ -57,7 +60,7 @@ class MembershipServiceTest {
     void setUp() {
         AppProperties props = new AppProperties("America/El_Salvador", 5, 30, 90);
         Clock clock = Clock.fixed(TODAY.atTime(9, 0).toInstant(ZoneOffset.ofHours(-6)), ZoneId.of("America/El_Salvador"));
-        service = new MembershipService(repository, clientService, planService, users,
+        service = new MembershipService(repository, payments, clientService, planService, users,
                 new MembershipStatusCalculator(clock, props), props);
 
         client = new Client("Ana", "Ficticia", "12345678-4", TODAY);
@@ -67,6 +70,7 @@ class MembershipServiceTest {
         lenient().when(users.findByUsername("empleado"))
                 .thenReturn(Optional.of(new UserAccount("empleado", "x", "Empleado", Role.EMPLOYEE)));
         lenient().when(repository.saveAndFlush(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(payments.sumByMembership(any())).thenReturn(BigDecimal.ZERO);
     }
 
     @Test
@@ -155,6 +159,18 @@ class MembershipServiceTest {
         assertThat(service.cancel(6L).status()).isEqualTo(MembershipStatus.CANCELLED);
         assertThat(active.getCancelledAt()).isNotNull();
         assertThatThrownBy(() -> service.cancel(6L)).hasMessageContaining("ya está cancelada");
+    }
+
+    @Test
+    void cannotCancelMembershipWithPayments() {
+        Membership active = new Membership(client, plan, TODAY, TODAY.plusDays(29), plan.getPrice(), null);
+        when(repository.findById(7L)).thenReturn(Optional.of(active));
+        when(payments.sumByMembership(7L)).thenReturn(new BigDecimal("10.00"));
+
+        assertThatThrownBy(() -> service.cancel(7L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("con pagos registrados ($10.00)");
+        assertThat(active.isCancelled()).isFalse();
     }
 
     private static MembershipForm form(LocalDate start) {

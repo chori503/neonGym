@@ -12,11 +12,15 @@ import com.neongym.exception.BusinessException;
 import com.neongym.exception.ResourceNotFoundException;
 import com.neongym.repository.MembershipRepository;
 import com.neongym.repository.MembershipSpecifications;
+import com.neongym.repository.PaymentRepository;
 import com.neongym.repository.UserAccountRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -39,16 +43,18 @@ public class MembershipService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final MembershipRepository repository;
+    private final PaymentRepository payments;
     private final ClientService clientService;
     private final PlanService planService;
     private final UserAccountRepository users;
     private final MembershipStatusCalculator calculator;
     private final AppProperties properties;
 
-    public MembershipService(MembershipRepository repository, ClientService clientService, PlanService planService,
-                             UserAccountRepository users, MembershipStatusCalculator calculator,
-                             AppProperties properties) {
+    public MembershipService(MembershipRepository repository, PaymentRepository payments, ClientService clientService,
+                             PlanService planService, UserAccountRepository users,
+                             MembershipStatusCalculator calculator, AppProperties properties) {
         this.repository = repository;
+        this.payments = payments;
         this.clientService = clientService;
         this.planService = planService;
         this.users = users;
@@ -90,20 +96,25 @@ public class MembershipService {
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException("El cliente ya tiene una membresía que se traslapa con el periodo seleccionado.");
         }
-        return toView(membership, calculator.today());
+        return toView(membership, calculator.today(), BigDecimal.ZERO);
     }
 
     public MembershipView cancel(Long id) {
         Membership membership = getMembership(id);
-        MembershipView current = toView(membership, calculator.today());
+        BigDecimal paid = payments.sumByMembership(id);
+        MembershipView current = toView(membership, calculator.today(), paid);
         if (membership.isCancelled()) {
             throw new BusinessException("La membresía ya está cancelada");
         }
-        if (!current.cancellable()) {
+        if (current.status() == MembershipStatus.EXPIRED) {
             throw new BusinessException("No se puede cancelar una membresía vencida");
         }
+        if (paid.signum() > 0) {
+            throw new BusinessException("No se puede cancelar una membresía con pagos registrados ("
+                    + Money.format(paid) + ")");
+        }
         membership.cancel();
-        return toView(membership, calculator.today());
+        return toView(membership, calculator.today(), paid);
     }
 
     @Transactional(readOnly = true)
@@ -115,18 +126,33 @@ public class MembershipService {
         }
         PageRequest pageable = PageRequest.of(Math.max(page, 0), PAGE_SIZE,
                 Sort.by(Sort.Order.desc("endDate"), Sort.Order.desc("id")));
-        return repository.findAll(spec, pageable).map(m -> toView(m, today));
+        Page<Membership> result = repository.findAll(spec, pageable);
+        Map<Long, BigDecimal> paid = paidAmounts(result.getContent());
+        return result.map(m -> toView(m, today, paid.getOrDefault(m.getId(), BigDecimal.ZERO)));
+    }
+
+    /** Membresías con saldo pendiente (no canceladas), para elegir a cuál registrar un pago. */
+    @Transactional(readOnly = true)
+    public Page<MembershipView> searchWithPendingBalance(String query, int page) {
+        LocalDate today = calculator.today();
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), PAGE_SIZE,
+                Sort.by(Sort.Order.asc("endDate"), Sort.Order.asc("id")));
+        Page<Membership> result = repository.findWithPendingBalance(SearchPatterns.contains(query), pageable);
+        Map<Long, BigDecimal> paid = paidAmounts(result.getContent());
+        return result.map(m -> toView(m, today, paid.getOrDefault(m.getId(), BigDecimal.ZERO)));
     }
 
     @Transactional(readOnly = true)
     public List<MembershipView> historyForClient(Long clientId) {
         LocalDate today = calculator.today();
-        return repository.findByClientIdOrderByStartDateDesc(clientId).stream().map(m -> toView(m, today)).toList();
+        List<Membership> list = repository.findByClientIdOrderByStartDateDesc(clientId);
+        Map<Long, BigDecimal> paid = paidAmounts(list);
+        return list.stream().map(m -> toView(m, today, paid.getOrDefault(m.getId(), BigDecimal.ZERO))).toList();
     }
 
     @Transactional(readOnly = true)
     public MembershipView findById(Long id) {
-        return toView(getMembership(id), calculator.today());
+        return toView(getMembership(id), calculator.today(), payments.sumByMembership(id));
     }
 
     /**
@@ -166,11 +192,23 @@ public class MembershipService {
                 .orElseThrow(() -> new ResourceNotFoundException("La membresía solicitada no existe"));
     }
 
-    private MembershipView toView(Membership m, LocalDate today) {
+    /** Total pagado de varias membresías con una sola consulta (evita una consulta por fila). */
+    private Map<Long, BigDecimal> paidAmounts(List<Membership> list) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        if (!list.isEmpty()) {
+            for (Object[] row : payments.sumByMemberships(list.stream().map(Membership::getId).toList())) {
+                result.put((Long) row[0], (BigDecimal) row[1]);
+            }
+        }
+        return result;
+    }
+
+    private MembershipView toView(Membership m, LocalDate today, BigDecimal paid) {
         Client c = m.getClient();
         return new MembershipView(m.getId(), c.getId(), c.getFullName(), c.getDocumentNumber(), m.getPlan().getName(),
                 m.getStartDate(), m.getEndDate(), m.getAppliedPrice(),
                 calculator.statusOf(m.getStartDate(), m.getEndDate(), m.isCancelled(), today),
-                ChronoUnit.DAYS.between(today, m.getEndDate()), ChronoUnit.DAYS.between(today, m.getStartDate()));
+                ChronoUnit.DAYS.between(today, m.getEndDate()), ChronoUnit.DAYS.between(today, m.getStartDate()),
+                paid);
     }
 }

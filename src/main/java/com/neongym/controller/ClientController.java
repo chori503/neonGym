@@ -7,6 +7,7 @@ import com.neongym.dto.StatusFilter;
 import com.neongym.exception.DuplicateResourceException;
 import com.neongym.service.ClientService;
 import com.neongym.service.MembershipService;
+import com.neongym.service.PaymentService;
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,10 +33,13 @@ public class ClientController {
 
     private final ClientService clientService;
     private final MembershipService membershipService;
+    private final PaymentService paymentService;
 
-    public ClientController(ClientService clientService, MembershipService membershipService) {
+    public ClientController(ClientService clientService, MembershipService membershipService,
+                            PaymentService paymentService) {
         this.clientService = clientService;
         this.membershipService = membershipService;
+        this.paymentService = paymentService;
     }
 
     /** Campos de texto vacíos o con solo espacios llegan como null (para validar los opcionales). */
@@ -89,6 +93,7 @@ public class ClientController {
     public String detail(@PathVariable Long id, Model model) {
         model.addAttribute("client", clientService.findById(id));
         model.addAttribute("memberships", membershipService.historyForClient(id));
+        model.addAttribute("payments", paymentService.historyForClient(id));
         return "clients/detail";
     }
 

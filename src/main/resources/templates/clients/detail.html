@@ -59,6 +59,17 @@
             </th:block>
         </div>
     </div>
+
+    <div class="card mt-4">
+        <div class="card-body p-4">
+            <h2 class="h5 mb-3">Historial de pagos</h2>
+            <p th:if="${#lists.isEmpty(payments)}" class="text-secondary mb-0">
+                <i class="bi bi-info-circle"></i> El cliente no tiene pagos registrados.</p>
+            <th:block th:unless="${#lists.isEmpty(payments)}">
+                <div th:replace="~{fragments/payment :: table(${payments}, false)}"></div>
+            </th:block>
+        </div>
+    </div>
 </main>
 </body>
 </html>

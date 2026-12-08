@@ -10,6 +10,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 public interface MembershipRepository extends JpaRepository<Membership, Long>, JpaSpecificationExecutor<Membership> {
 
@@ -27,4 +31,33 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
 
     /** Última membresía no cancelada del cliente (para sugerir la fecha de renovación). */
     Optional<Membership> findFirstByClientIdAndCancelledFalseOrderByEndDateDesc(Long clientId);
+
+    /**
+     * Bloquea la fila (SELECT ... FOR UPDATE) mientras se registra un pago, para que dos pagos
+     * simultáneos de la misma membresía no superen juntos el precio aplicado.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM Membership m WHERE m.id = :id")
+    Optional<Membership> findByIdForUpdate(@Param("id") Long id);
+
+    /** Membresías no canceladas con saldo pendiente, filtradas por cliente (para registrar pagos). */
+    @Query(value = """
+            SELECT m FROM Membership m JOIN FETCH m.client c JOIN FETCH m.plan
+            WHERE m.cancelled = false
+              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m)
+              AND (LOWER(c.firstName) LIKE :pattern ESCAPE '\\'
+                OR LOWER(c.lastName) LIKE :pattern ESCAPE '\\'
+                OR LOWER(CONCAT(c.firstName, ' ', c.lastName)) LIKE :pattern ESCAPE '\\'
+                OR LOWER(c.documentNumber) LIKE :pattern ESCAPE '\\')
+            """,
+            countQuery = """
+            SELECT COUNT(m) FROM Membership m JOIN m.client c
+            WHERE m.cancelled = false
+              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m)
+              AND (LOWER(c.firstName) LIKE :pattern ESCAPE '\\'
+                OR LOWER(c.lastName) LIKE :pattern ESCAPE '\\'
+                OR LOWER(CONCAT(c.firstName, ' ', c.lastName)) LIKE :pattern ESCAPE '\\'
+                OR LOWER(c.documentNumber) LIKE :pattern ESCAPE '\\')
+            """)
+    Page<Membership> findWithPendingBalance(@Param("pattern") String pattern, Pageable pageable);
 }

@@ -1,6 +1,7 @@
 package com.neongym.dto;
 
 import com.neongym.entity.MembershipStatus;
+import com.neongym.entity.PaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -9,15 +10,29 @@ import java.time.LocalDate;
  *
  * @param daysToEnd   días desde hoy hasta la fecha de fin (negativo si ya venció)
  * @param daysToStart días desde hoy hasta la fecha de inicio (positivo si aún no inicia)
+ * @param paidAmount  suma de los pagos registrados
  */
 public record MembershipView(Long id, Long clientId, String clientName, String clientDocument, String planName,
                              LocalDate startDate, LocalDate endDate, BigDecimal appliedPrice,
-                             MembershipStatus status, long daysToEnd, long daysToStart) {
+                             MembershipStatus status, long daysToEnd, long daysToStart, BigDecimal paidAmount) {
 
-    /** Solo se pueden cancelar membresías vigentes o programadas. */
+    public BigDecimal balance() {
+        return appliedPrice.subtract(paidAmount).max(BigDecimal.ZERO);
+    }
+
+    public PaymentStatus paymentStatus() {
+        return PaymentStatus.of(appliedPrice, paidAmount);
+    }
+
+    /** Se pueden registrar pagos mientras no esté cancelada y quede saldo pendiente. */
+    public boolean canReceivePayment() {
+        return status != MembershipStatus.CANCELLED && balance().signum() > 0;
+    }
+
+    /** Solo se pueden cancelar membresías vigentes o programadas y sin pagos registrados. */
     public boolean cancellable() {
-        return status == MembershipStatus.SCHEDULED || status == MembershipStatus.ACTIVE
-                || status == MembershipStatus.EXPIRING_SOON;
+        return (status == MembershipStatus.SCHEDULED || status == MembershipStatus.ACTIVE
+                || status == MembershipStatus.EXPIRING_SOON) && paidAmount.signum() == 0;
     }
 
     /** Texto descriptivo del tiempo restante (p. ej. "Vence en 3 días"). */

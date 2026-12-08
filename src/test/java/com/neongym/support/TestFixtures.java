@@ -3,10 +3,13 @@ package com.neongym.support;
 import com.neongym.entity.Client;
 import com.neongym.entity.Membership;
 import com.neongym.entity.MembershipPlan;
+import com.neongym.entity.Payment;
+import com.neongym.entity.PaymentMethod;
 import com.neongym.entity.UserAccount;
 import com.neongym.repository.ClientRepository;
 import com.neongym.repository.MembershipPlanRepository;
 import com.neongym.repository.MembershipRepository;
+import com.neongym.repository.PaymentRepository;
 import com.neongym.repository.UserAccountRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -26,14 +29,16 @@ public class TestFixtures {
     private final ClientRepository clients;
     private final MembershipPlanRepository plans;
     private final MembershipRepository memberships;
+    private final PaymentRepository payments;
     private final UserAccountRepository users;
     private final Clock clock;
 
     public TestFixtures(ClientRepository clients, MembershipPlanRepository plans, MembershipRepository memberships,
-                        UserAccountRepository users, Clock clock) {
+                        PaymentRepository payments, UserAccountRepository users, Clock clock) {
         this.clients = clients;
         this.plans = plans;
         this.memberships = memberships;
+        this.payments = payments;
         this.users = users;
         this.clock = clock;
     }
@@ -61,6 +66,12 @@ public class TestFixtures {
     /** Membresía insertada directamente (sin las validaciones del servicio), para preparar escenarios. */
     public Membership membership(Client client, MembershipPlan plan, LocalDate start, LocalDate end) {
         return memberships.save(new Membership(client, plan, start, end, plan.getPrice(), admin()));
+    }
+
+    /** Pago insertado directamente (sin validaciones del servicio). */
+    public Payment payment(Membership membership, String amount, LocalDate date, PaymentMethod method,
+                           String reference) {
+        return payments.save(new Payment(membership, new BigDecimal(amount), date, method, reference, null, admin()));
     }
 
     public UserAccount admin() {

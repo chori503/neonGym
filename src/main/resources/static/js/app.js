@@ -52,3 +52,21 @@ document.addEventListener('input', function (event) {
     start.addEventListener('input', update);
     update();
 })();
+
+// Formulario de pagos: la referencia es obligatoria para tarjeta y transferencia
+(function () {
+    const method = document.getElementById('method');
+    const reference = document.getElementById('reference');
+    const mark = document.getElementById('referenceRequiredMark');
+    if (!method || !reference || !mark) {
+        return;
+    }
+    function update() {
+        const option = method.options[method.selectedIndex];
+        const required = option && option.dataset.referenceRequired === 'true';
+        reference.required = required;
+        mark.hidden = !required;
+    }
+    method.addEventListener('change', update);
+    update();
+})();
