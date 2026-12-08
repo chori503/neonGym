@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado del desarrollo:** etapas 1 a 4 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios, clientes y planes).
+> **Estado del desarrollo:** etapas 1 a 5 de 8 completadas (base del proyecto, migraciones, seguridad, usuarios, clientes, planes y membresías).
 > Las funcionalidades se documentan aquí a medida que se implementan y prueban.
 
 ---
@@ -131,7 +131,7 @@ La migración V6 crea un administrador inicial para el primer ingreso:
   - Teléfono y correo opcionales, con formato válido; correo guardado en minúsculas.
   - Sin documentos ni correos duplicados (en el servicio y con índices únicos en PostgreSQL).
 - La fecha de registro se asigna automáticamente con la fecha local del gimnasio y no se modifica al editar.
-- El historial de membresías y pagos del cliente se agrega en las etapas 5 y 6.
+- La ficha del cliente muestra su historial de membresías (el de pagos se agrega en la etapa 6).
 
 ### Planes de membresía (etapa 4)
 
@@ -141,9 +141,30 @@ La migración V6 crea un administrador inicial para el primer ingreso:
 - Un plan desactivado no podrá asignarse a nuevas membresías; las ya asignadas no cambian. Cambiar el precio tampoco afecta a las membresías existentes, que guardan su propio precio aplicado.
 - EMPLOYEE solo consulta el listado: los botones de gestión no se muestran y las rutas de modificación responden 403.
 
+### Membresías (etapa 5)
+
+- Asignación de un plan a un cliente en dos pasos: elegir un cliente **activo** y luego el plan **activo** y la fecha de inicio.
+- **Fecha de vencimiento inclusiva** calculada por el sistema: `fin = inicio + duración − 1` (vista previa en el formulario).
+- El **precio aplicado** se copia del plan al asignar; cambios posteriores del plan no lo alteran.
+- **Estado calculado** con la fecha actual (zona `America/El_Salvador`):
+
+  | Estado | Condición |
+  |---|---|
+  | Programada | inicia después de hoy |
+  | Activa | vigente y vence después de hoy + 5 días |
+  | Próxima a vencer | vigente y vence entre hoy y hoy + 5 días |
+  | Vencida | la fecha de fin ya pasó |
+  | Cancelada | anulada por un administrador |
+
+- Reglas: sin **traslapes** con otra membresía no cancelada del cliente (validado en el servicio y por la restricción `EXCLUDE` de PostgreSQL), fecha de inicio entre 30 días atrás y 90 días adelante (configurable en `application.yml`).
+- Sugerencia de **renovación sin cortes**: si el cliente tiene una membresía vigente, la fecha propuesta es el día siguiente a su vencimiento.
+- Listado con búsqueda por cliente/documento, filtro por estado y paginación.
+- **Cancelación** solo para ADMIN y solo de membresías vigentes o programadas.
+
 | Sección | ADMIN | EMPLOYEE |
 |---|---|---|
-| Dashboard, clientes, membresías, pagos | ✔ | ✔ |
+| Dashboard, clientes, membresías (asignar y consultar), pagos | ✔ | ✔ |
+| Cancelar membresías | ✔ | ✘ (403) |
 | Planes | ✔ (gestiona) | solo consulta |
 | Usuarios | ✔ | ✘ (403) |
 
@@ -171,6 +192,11 @@ mvnw.cmd verify
 | `ClientControllerTest` | Integración | Registro, validaciones, duplicados, búsqueda, filtro, paginación, edición, 404 |
 | `PlanServiceTest` | Unitaria | Creación, actualización, nombre duplicado, precio con 2 decimales |
 | `PlanControllerTest` | Integración | Creación y actualización, datos inválidos y no numéricos, duplicados, acceso por rol |
+| `MembershipStatusCalculatorTest` | Unitaria | Estados con fecha fija y casos límite (hoy, hoy+5, hoy+6); fin inclusivo, febrero, año bisiesto, cambio de año |
+| `MembershipServiceTest` | Unitaria | Asignación, cliente/plan inactivo, rango de fechas, traslapes, sugerencia de renovación, cancelación |
+| `MembershipControllerTest` | Integración | Asignación, historial, traslapes, renovación consecutiva, fechas inválidas, filtro por estado (incluidos límites), acceso por rol |
+
+> **Verificación de la calidad de las pruebas (prueba de mutación manual):** se cambió a propósito `>` por `>=` en el filtro SQL del estado "Activa"; `MembershipControllerTest` falló como se esperaba (una membresía que vence en 5 días aparecía como activa) y luego se restauró el código. Lo mismo se hizo con la corrección de zona horaria (`TimestampTimezoneTest`).
 
 ## Decisiones técnicas
 
@@ -186,6 +212,9 @@ mvnw.cmd verify
 - **Errores de negocio en acciones** (p. ej. desactivar) redirigen a la página anterior con un mensaje; solo se usa la *ruta* del encabezado `Referer` para evitar redirecciones a sitios externos.
 - **Documento de identidad:** se valida el DUI salvadoreño con su dígito verificador y se aceptan otros documentos (pasaporte, carné de residente) con formato alfanumérico, para no excluir a clientes extranjeros.
 - **Paginación en el servidor** (Spring Data `Page`) en lugar de cargar todos los registros.
+- **Rango de la fecha de inicio** (30 días atrás / 90 adelante): permite registrar una membresía que empezó unos días antes o programar una renovación, pero evita errores de digitación (p. ej. año equivocado).
+- **Cancelar en lugar de eliminar:** las membresías no se borran para conservar el historial; la cancelación libera el periodo para una nueva asignación.
+- **Filtros por estado en SQL** (Specifications de Spring Data JPA, incluidas en Spring Data, sin dependencias adicionales) que reproducen las reglas del calculador, para paginar en la base de datos.
 - **Aislamiento de las pruebas:** las pruebas de integración usan `@Transactional` y se revierten al terminar; la única que confirma datos (`DatabaseConstraintsTest`) limpia sus tablas al finalizar.
 - **Entidad `UserAccount`** (tabla `users`) para no confundirla con la clase `User` de Spring Security.
 
@@ -202,3 +231,5 @@ mvnw.cmd verify
 | La prueba de restricciones vaciaba la tabla `users` y borraba el administrador inicial que usan otras pruebas. | Se limpian solo las tablas propias de esa prueba. |
 | Dos pruebas fallaron en la primera ejecución de la etapa 3: (1) `MockMvc.param()` **agrega** un segundo valor en lugar de reemplazarlo, por lo que el documento llegaba como `"12345678-4,87654321-0"`; (2) el texto "Mostrando 1–10" estaba dividido en varios `<span>`. | (1) Se corrigió la prueba; (2) se simplificó la plantilla a un solo texto. El código de la aplicación era correcto en ambos casos. |
 | `mvnw verify` falló al empaquetar porque la aplicación seguía ejecutándose desde el mismo `.jar` (Windows bloquea el archivo). | Detener la aplicación antes de empaquetar, o ejecutarla desde una copia del `.jar`. |
+| En las plantillas, `th:unless` junto con `th:replace` en el mismo elemento no tenía efecto (Thymeleaf procesa `th:replace` primero). | Se envolvió la inclusión en `<th:block th:unless="…">`. Detectado en revisión de código antes de ejecutar. |
+| Una aserción de la prueba del filtro por estado era siempre verdadera ("Vencida" también aparece en el menú de estados). | Se ajustó para buscar el nombre exacto del cliente en la tabla y se agregaron los casos límite. |

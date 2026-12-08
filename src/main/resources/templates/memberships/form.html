@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'memberships')}">
+<head>
+    <title>Asignar membresía · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <a th:href="@{/clients/{id}(id=${client.id})}" class="small text-decoration-none">
+                <i class="bi bi-arrow-left"></i> <span th:text="${client.fullName()}">Cliente</span></a>
+            <h1 class="h3 mb-0">Asignar membresía</h1>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-body p-4">
+                    <div th:if="${#lists.isEmpty(plans)}" class="alert alert-warning">
+                        <i class="bi bi-exclamation-triangle"></i> No hay planes activos.
+                        Un administrador debe crear o activar un plan antes de asignar membresías.
+                    </div>
+
+                    <form th:action="@{/memberships}" th:object="${form}" method="post" class="needs-validation" novalidate>
+                        <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger" role="alert">
+                            <p class="mb-0" th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</p>
+                        </div>
+                        <input type="hidden" th:field="*{clientId}">
+
+                        <div class="mb-3">
+                            <label class="form-label" for="clientName">Cliente</label>
+                            <input type="text" id="clientName" class="form-control" disabled
+                                   th:value="${client.fullName() + ' — ' + client.documentNumber}">
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="planId" class="form-label">Plan <span class="text-danger">*</span></label>
+                            <select id="planId" th:field="*{planId}" class="form-select" required
+                                    th:classappend="${#fields.hasErrors('planId')} ? 'is-invalid'">
+                                <option value="">Seleccione un plan…</option>
+                                <option th:each="p : ${plans}" th:value="${p.id}" th:attr="data-duration=${p.durationDays}"
+                                        th:text="${p.name + ' — ' + p.durationDays + ' días — $' + #numbers.formatDecimal(p.price, 1, 'COMMA', 2, 'POINT')}">
+                                    Mensual — 30 días — $25.00</option>
+                            </select>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('planId')}" th:errors="*{planId}"></div>
+                            <div class="invalid-feedback" th:unless="${#fields.hasErrors('planId')}">Seleccione un plan.</div>
+                        </div>
+
+                        <div class="row g-3 mb-4">
+                            <div class="col-sm-6">
+                                <label for="startDate" class="form-label">Fecha de inicio <span class="text-danger">*</span></label>
+                                <input type="date" id="startDate" th:field="*{startDate}" class="form-control" required
+                                       th:min="${minStartDate}" th:max="${maxStartDate}"
+                                       th:classappend="${#fields.hasErrors('startDate')} ? 'is-invalid'">
+                                <div class="invalid-feedback" th:if="${#fields.hasErrors('startDate')}" th:errors="*{startDate}"></div>
+                                <div class="invalid-feedback" th:unless="${#fields.hasErrors('startDate')}"
+                                     th:text="|Ingrese una fecha entre el ${#temporals.format(minStartDate, 'dd/MM/yyyy')} y el ${#temporals.format(maxStartDate, 'dd/MM/yyyy')}.|">
+                                    Ingrese una fecha válida.</div>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="endDatePreview">Fecha de vencimiento</label>
+                                <input type="text" id="endDatePreview" class="form-control" disabled value="—">
+                                <div class="form-text">Calculada: inicio + duración − 1 día.</div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary" th:disabled="${#lists.isEmpty(plans)}">
+                            <i class="bi bi-check-lg"></i> Asignar membresía</button>
+                        <a th:href="@{/clients/{id}(id=${client.id})}" class="btn btn-outline-secondary">Cancelar</a>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-body p-4">
+                    <h2 class="h6 mb-3">Membresías del cliente</h2>
+                    <p th:if="${#lists.isEmpty(history)}" class="text-secondary small mb-0">El cliente no tiene membresías registradas.</p>
+                    <ul class="list-unstyled mb-0 small" th:unless="${#lists.isEmpty(history)}">
+                        <li th:each="m : ${history}" class="d-flex justify-content-between border-bottom py-2">
+                            <span>
+                                <span class="fw-semibold" th:text="${m.planName}">Mensual</span><br>
+                                <span th:text="|${#temporals.format(m.startDate, 'dd/MM/yyyy')} – ${#temporals.format(m.endDate, 'dd/MM/yyyy')}|">fechas</span>
+                            </span>
+                            <span th:replace="~{fragments/membership :: statusBadge(${m.status})}"></span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

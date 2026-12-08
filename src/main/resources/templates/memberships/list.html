@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'memberships')}">
+<head>
+    <title>Membresías · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <h1 class="h3 mb-0">Membresías</h1>
+            <p class="text-secondary mb-0 small">Planes asignados a los clientes y su vigencia</p>
+        </div>
+        <a th:href="@{/memberships/new}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Asignar membresía</a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form th:action="@{/memberships}" method="get" class="row g-2 mb-3" role="search">
+                <div class="col-md-6">
+                    <input type="search" name="q" th:value="${q}" class="form-control" maxlength="100"
+                           placeholder="Buscar por cliente o documento" aria-label="Buscar">
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <select name="status" class="form-select" aria-label="Estado">
+                        <option value="all" th:selected="${status == 'all'}">Todos los estados</option>
+                        <option th:each="s : ${statuses}" th:value="${s.param()}" th:text="${s.label}"
+                                th:selected="${status == s.param()}">Activa</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-search"></i> Buscar</button>
+                    <a th:if="${!#strings.isEmpty(q) or status != 'all'}" th:href="@{/memberships}" class="btn btn-link">Limpiar</a>
+                </div>
+            </form>
+
+            <div th:if="${memberships.empty}" class="text-center text-secondary py-5">
+                <i class="bi bi-person-badge fs-2 d-block mb-2"></i>
+                <span th:if="${#strings.isEmpty(q) and status == 'all'}">Aún no hay membresías registradas.</span>
+                <span th:unless="${#strings.isEmpty(q) and status == 'all'}">No se encontraron membresías con los filtros aplicados.</span>
+            </div>
+
+            <th:block th:unless="${memberships.empty}">
+                <div th:replace="~{fragments/membership :: table(${memberships.content}, true)}"></div>
+            </th:block>
+
+            <div th:replace="~{fragments/pagination :: pagination(${memberships}, ${pageBaseUrl})}"></div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

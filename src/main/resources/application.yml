@@ -48,6 +48,9 @@ app:
   timezone: America/El_Salvador
   # Días de anticipación para considerar una membresía "próxima a vencer"
   expiring-soon-days: 5
+  # Rango permitido para la fecha de inicio de una membresía, relativo a hoy
+  max-backdate-days: 30
+  max-advance-days: 90
 
 logging:
   level:

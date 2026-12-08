@@ -26,3 +26,29 @@ document.addEventListener('input', function (event) {
         event.target.classList.remove('is-invalid');
     }
 });
+
+// Vista previa de la fecha de vencimiento en el formulario de membresías:
+// fin = inicio + duración del plan − 1 día (el servidor realiza el cálculo definitivo)
+(function () {
+    const plan = document.getElementById('planId');
+    const start = document.getElementById('startDate');
+    const preview = document.getElementById('endDatePreview');
+    if (!plan || !start || !preview) {
+        return;
+    }
+    function update() {
+        const option = plan.options[plan.selectedIndex];
+        const days = option ? parseInt(option.dataset.duration, 10) : NaN;
+        if (!start.value || isNaN(days)) {
+            preview.value = '—';
+            return;
+        }
+        const [y, m, d] = start.value.split('-').map(Number);
+        const end = new Date(Date.UTC(y, m - 1, d + days - 1));
+        const pad = n => String(n).padStart(2, '0');
+        preview.value = pad(end.getUTCDate()) + '/' + pad(end.getUTCMonth() + 1) + '/' + end.getUTCFullYear();
+    }
+    plan.addEventListener('change', update);
+    start.addEventListener('input', update);
+    update();
+})();

@@ -6,6 +6,7 @@ import com.neongym.dto.ClientSummary;
 import com.neongym.dto.StatusFilter;
 import com.neongym.exception.DuplicateResourceException;
 import com.neongym.service.ClientService;
+import com.neongym.service.MembershipService;
 import jakarta.validation.Valid;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,9 +31,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class ClientController {
 
     private final ClientService clientService;
+    private final MembershipService membershipService;
 
-    public ClientController(ClientService clientService) {
+    public ClientController(ClientService clientService, MembershipService membershipService) {
         this.clientService = clientService;
+        this.membershipService = membershipService;
     }
 
     /** Campos de texto vacíos o con solo espacios llegan como null (para validar los opcionales). */
@@ -85,6 +88,7 @@ public class ClientController {
     @GetMapping("/{id}")
     public String detail(@PathVariable Long id, Model model) {
         model.addAttribute("client", clientService.findById(id));
+        model.addAttribute("memberships", membershipService.historyForClient(id));
         return "clients/detail";
     }
 

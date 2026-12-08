@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+
+<!-- Distintivo de color con el estado de la membresía -->
+<span th:fragment="statusBadge(status)" class="badge" th:classappend="${status.badgeClass}"
+      th:text="${status.label}">Activa</span>
+
+<!--
+  Tabla de membresías reutilizable.
+  memberships: lista de MembershipView   showClient: mostrar la columna de cliente
+-->
+<div th:fragment="table(memberships, showClient)" class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+        <thead>
+        <tr>
+            <th th:if="${showClient}">Cliente</th>
+            <th>Plan</th>
+            <th>Periodo</th>
+            <th class="text-end">Precio aplicado</th>
+            <th>Estado</th>
+            <th class="text-end" sec:authorize="hasRole('ADMIN')">Acciones</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="m : ${memberships}" th:classappend="${m.status.name() == 'CANCELLED'} ? 'text-secondary'">
+            <td th:if="${showClient}">
+                <a th:href="@{/clients/{id}(id=${m.clientId})}" class="fw-semibold text-decoration-none text-body"
+                   th:text="${m.clientName}">Cliente</a>
+                <div class="small text-secondary font-monospace" th:text="${m.clientDocument}">doc</div>
+            </td>
+            <td th:text="${m.planName}">Mensual</td>
+            <td class="text-nowrap">
+                <span th:text="${#temporals.format(m.startDate, 'dd/MM/yyyy')}">01/01/2026</span> –
+                <span th:text="${#temporals.format(m.endDate, 'dd/MM/yyyy')}">30/01/2026</span>
+            </td>
+            <td class="text-end text-nowrap"
+                th:text="${'$' + #numbers.formatDecimal(m.appliedPrice, 1, 'COMMA', 2, 'POINT')}">$25.00</td>
+            <td>
+                <span th:replace="~{fragments/membership :: statusBadge(${m.status})}"></span>
+                <div class="small text-secondary" th:if="${!#strings.isEmpty(m.remainingText())}"
+                     th:text="${m.remainingText()}">Vence en 3 días</div>
+            </td>
+            <td class="text-end" sec:authorize="hasRole('ADMIN')">
+                <form th:if="${m.cancellable()}" th:action="@{/memberships/{id}/cancel(id=${m.id})}" method="post"
+                      th:attr="data-confirm=|¿Cancelar la membresía ${m.planName} de ${m.clientName}? Esta acción no se puede deshacer.|">
+                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Cancelar</button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

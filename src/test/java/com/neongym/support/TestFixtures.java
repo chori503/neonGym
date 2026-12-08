@@ -1,0 +1,69 @@
+package com.neongym.support;
+
+import com.neongym.entity.Client;
+import com.neongym.entity.Membership;
+import com.neongym.entity.MembershipPlan;
+import com.neongym.entity.UserAccount;
+import com.neongym.repository.ClientRepository;
+import com.neongym.repository.MembershipPlanRepository;
+import com.neongym.repository.MembershipRepository;
+import com.neongym.repository.UserAccountRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.boot.test.context.TestComponent;
+
+/**
+ * Crea datos FICTICIOS para las pruebas de integración (documentos tipo "TST-00001", correos @example.com).
+ * Se usa dentro de pruebas @Transactional, por lo que todo se revierte al terminar.
+ */
+@TestComponent
+public class TestFixtures {
+
+    private static final AtomicInteger SEQ = new AtomicInteger();
+
+    private final ClientRepository clients;
+    private final MembershipPlanRepository plans;
+    private final MembershipRepository memberships;
+    private final UserAccountRepository users;
+    private final Clock clock;
+
+    public TestFixtures(ClientRepository clients, MembershipPlanRepository plans, MembershipRepository memberships,
+                        UserAccountRepository users, Clock clock) {
+        this.clients = clients;
+        this.plans = plans;
+        this.memberships = memberships;
+        this.users = users;
+        this.clock = clock;
+    }
+
+    /** "Hoy" según el reloj de la aplicación (zona America/El_Salvador). */
+    public LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
+    public Client client(String firstName, String lastName) {
+        int n = SEQ.incrementAndGet();
+        return clients.save(new Client(firstName, lastName, String.format("TST-%05d", n), today()));
+    }
+
+    public Client inactiveClient(String firstName, String lastName) {
+        Client c = client(firstName, lastName);
+        c.setActive(false);
+        return c;
+    }
+
+    public MembershipPlan plan(String name, int days, String price) {
+        return plans.save(new MembershipPlan(name, null, days, new BigDecimal(price)));
+    }
+
+    /** Membresía insertada directamente (sin las validaciones del servicio), para preparar escenarios. */
+    public Membership membership(Client client, MembershipPlan plan, LocalDate start, LocalDate end) {
+        return memberships.save(new Membership(client, plan, start, end, plan.getPrice(), admin()));
+    }
+
+    public UserAccount admin() {
+        return users.findByUsername("admin").orElseThrow();
+    }
+}

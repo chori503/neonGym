@@ -15,7 +15,9 @@
                 <span th:unless="${client.active}" class="badge text-bg-secondary fs-6 align-middle">Inactivo</span>
             </h1>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
+            <a th:if="${client.active}" th:href="@{/memberships/new(clientId=${client.id})}" class="btn btn-primary">
+                <i class="bi bi-person-badge"></i> Asignar membresía</a>
             <a th:href="@{/clients/{id}/edit(id=${client.id})}" class="btn btn-outline-primary">
                 <i class="bi bi-pencil"></i> Editar</a>
             <form th:if="${client.active}" th:action="@{/clients/{id}/deactivate(id=${client.id})}" method="post"
@@ -44,6 +46,17 @@
                 <dt class="col-sm-4 col-lg-3">Fecha de registro</dt>
                 <dd class="col-sm-8 col-lg-9" th:text="${#temporals.format(client.registrationDate, 'dd/MM/yyyy')}">01/01/2026</dd>
             </dl>
+        </div>
+    </div>
+
+    <div class="card mt-4">
+        <div class="card-body p-4">
+            <h2 class="h5 mb-3">Historial de membresías</h2>
+            <p th:if="${#lists.isEmpty(memberships)}" class="text-secondary mb-0">
+                <i class="bi bi-info-circle"></i> El cliente no tiene membresías registradas.</p>
+            <th:block th:unless="${#lists.isEmpty(memberships)}">
+                <div th:replace="~{fragments/membership :: table(${memberships}, false)}"></div>
+            </th:block>
         </div>
     </div>
 </main>

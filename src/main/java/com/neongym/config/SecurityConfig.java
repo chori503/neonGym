@@ -29,6 +29,8 @@ public class SecurityConfig {
                 // Planes: todos los usuarios consultan el listado; solo ADMIN crea, edita o cambia el estado
                 .requestMatchers(HttpMethod.GET, "/plans").authenticated()
                 .requestMatchers("/plans/**").hasRole("ADMIN")
+                // Cancelar una membresía (corrección administrativa) es exclusivo de ADMIN
+                .requestMatchers(HttpMethod.POST, "/memberships/*/cancel").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login")
