@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'users')}">
+<head>
+    <title>Usuarios · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <h1 class="h3 mb-0">Usuarios</h1>
+            <p class="text-secondary mb-0 small">Personal con acceso al sistema</p>
+        </div>
+        <a th:href="@{/users/new}" class="btn btn-primary"><i class="bi bi-person-plus"></i> Nuevo usuario</a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <form th:action="@{/users}" method="get" class="row g-2 mb-3" role="search">
+                <div class="col-sm-8 col-md-6">
+                    <input type="search" name="q" th:value="${q}" class="form-control"
+                           placeholder="Buscar por usuario o nombre" aria-label="Buscar" maxlength="100">
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-search"></i> Buscar</button>
+                    <a th:if="${q}" th:href="@{/users}" class="btn btn-link">Limpiar</a>
+                </div>
+            </form>
+
+            <div th:if="${#lists.isEmpty(users)}" class="text-center text-secondary py-5">
+                <i class="bi bi-search fs-2 d-block mb-2"></i>
+                No se encontraron usuarios<span th:if="${q}"> para «<span th:text="${q}"></span>»</span>.
+            </div>
+
+            <div class="table-responsive" th:unless="${#lists.isEmpty(users)}">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>Usuario</th>
+                        <th>Nombre completo</th>
+                        <th>Rol</th>
+                        <th>Estado</th>
+                        <th>Creado</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="u : ${users}">
+                        <td class="fw-semibold" th:text="${u.username}">admin</td>
+                        <td th:text="${u.fullName}">Nombre</td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${u.role.name() == 'ADMIN'} ? 'text-bg-dark' : 'text-bg-light border'"
+                                  th:text="${u.role.label}">Rol</span>
+                        </td>
+                        <td>
+                            <span th:if="${u.active}" class="badge text-bg-success">Activo</span>
+                            <span th:unless="${u.active}" class="badge text-bg-secondary">Inactivo</span>
+                        </td>
+                        <td th:text="${#temporals.format(u.createdAt, 'dd/MM/yyyy')}">01/01/2026</td>
+                        <td class="text-end text-nowrap">
+                            <a th:href="@{/users/{id}/edit(id=${u.id})}" class="btn btn-sm btn-outline-primary"
+                               title="Editar"><i class="bi bi-pencil"></i> Editar</a>
+                            <form th:if="${u.active}" th:action="@{/users/{id}/deactivate(id=${u.id})}" method="post"
+                                  class="d-inline" th:attr="data-confirm=|¿Desactivar al usuario ${u.username}? No podrá iniciar sesión.|">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Desactivar">
+                                    <i class="bi bi-person-x"></i> Desactivar</button>
+                            </form>
+                            <form th:unless="${u.active}" th:action="@{/users/{id}/activate(id=${u.id})}" method="post"
+                                  class="d-inline" th:attr="data-confirm=|¿Activar al usuario ${u.username}?|">
+                                <button type="submit" class="btn btn-sm btn-outline-success" title="Activar">
+                                    <i class="bi bi-person-check"></i> Activar</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

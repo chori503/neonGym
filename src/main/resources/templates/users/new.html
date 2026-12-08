@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'users')}">
+<head>
+    <title>Nuevo usuario · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <a th:href="@{/users}" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Usuarios</a>
+            <h1 class="h3 mb-0">Nuevo usuario</h1>
+        </div>
+    </div>
+
+    <div class="card form-card">
+        <div class="card-body p-4">
+            <form th:action="@{/users}" th:object="${form}" method="post" class="needs-validation" novalidate>
+                <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+                    <p class="mb-0" th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</p>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="username" class="form-label">Usuario <span class="text-danger">*</span></label>
+                        <input type="text" id="username" th:field="*{username}" class="form-control"
+                               th:classappend="${#fields.hasErrors('username')} ? 'is-invalid'"
+                               required pattern="[a-zA-Z0-9._\-]{3,50}" maxlength="50" autocomplete="off">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('username')}" th:errors="*{username}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('username')}">
+                            De 3 a 50 caracteres: letras, números, punto, guion o guion bajo.</div>
+                        <div class="form-text">Se guardará en minúsculas.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="role" class="form-label">Rol <span class="text-danger">*</span></label>
+                        <select id="role" th:field="*{role}" class="form-select"
+                                th:classappend="${#fields.hasErrors('role')} ? 'is-invalid'" required>
+                            <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label}">Rol</option>
+                        </select>
+                        <div class="invalid-feedback" th:errors="*{role}">Seleccione un rol.</div>
+                    </div>
+                    <div class="col-12">
+                        <label for="fullName" class="form-label">Nombre completo <span class="text-danger">*</span></label>
+                        <input type="text" id="fullName" th:field="*{fullName}" class="form-control"
+                               th:classappend="${#fields.hasErrors('fullName')} ? 'is-invalid'" required maxlength="120">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('fullName')}">El nombre completo es obligatorio.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="password" class="form-label">Contraseña <span class="text-danger">*</span></label>
+                        <input type="password" id="password" th:field="*{password}" class="form-control"
+                               th:classappend="${#fields.hasErrors('password')} ? 'is-invalid'"
+                               required minlength="8" maxlength="72" pattern="(?=.*[A-Za-z])(?=.*\d).{8,72}"
+                               autocomplete="new-password">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('password')}">
+                            Mínimo 8 caracteres, con al menos una letra y un número.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="confirmPassword" class="form-label">Confirmar contraseña <span class="text-danger">*</span></label>
+                        <input type="password" id="confirmPassword" th:field="*{confirmPassword}" class="form-control"
+                               th:classappend="${#fields.hasErrors('confirmPassword')} ? 'is-invalid'"
+                               required maxlength="72" autocomplete="new-password">
+                        <div class="invalid-feedback" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}"></div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('confirmPassword')}">Confirme la contraseña.</div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar</button>
+                    <a th:href="@{/users}" class="btn btn-outline-secondary">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+</body>
+</html>

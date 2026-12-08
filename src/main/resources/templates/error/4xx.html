@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, '')}">
+<head>
+    <title>Solicitud no válida · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="text-center py-5">
+        <i class="bi bi-question-octagon display-3 text-secondary"></i>
+        <h1 class="h3 mt-3">Solicitud no válida</h1>
+        <p class="text-secondary" th:text="${message} ?: 'La solicitud no se pudo procesar. Verifique la dirección o los datos enviados.'">La solicitud no se pudo procesar. Verifique la dirección o los datos enviados.</p>
+        <a th:href="@{/}" class="btn btn-primary mt-2"><i class="bi bi-house"></i> Ir al inicio</a>
+    </div>
+</main>
+</body>
+</html>

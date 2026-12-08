@@ -26,9 +26,11 @@ class DatabaseConstraintsTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE payments, memberships, membership_plans, clients, users RESTART IDENTITY CASCADE");
+        // No se vacía "users" para conservar el administrador inicial (V6) que usan otras pruebas
+        jdbc.execute("TRUNCATE payments, memberships, membership_plans, clients RESTART IDENTITY CASCADE");
         userId = insert("INSERT INTO users (username, password_hash, full_name, role) "
-                + "VALUES ('tester', 'x', 'Usuario Prueba', 'ADMIN') RETURNING id");
+                + "VALUES ('db-tester', 'x', 'Usuario Prueba', 'EMPLOYEE') "
+                + "ON CONFLICT (username) DO UPDATE SET full_name = EXCLUDED.full_name RETURNING id");
         clientId = insert("INSERT INTO clients (first_name, last_name, document_number) "
                 + "VALUES ('Ana', 'Prueba', '00000001-1') RETURNING id");
         planId = insert("INSERT INTO membership_plans (name, duration_days, price) "

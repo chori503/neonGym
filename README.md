@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado del desarrollo:** etapa 1 de 8 completada (base del proyecto, base de datos y migraciones).
+> **Estado del desarrollo:** etapas 1 y 2 de 8 completadas (base del proyecto, migraciones, seguridad y usuarios).
 > Las funcionalidades se documentan aquí a medida que se implementan y prueban.
 
 ---
@@ -86,6 +86,7 @@ El esquema se administra **exclusivamente** con Flyway (`src/main/resources/db/m
 | V3 | Tabla `membership_plans` |
 | V4 | Tabla `memberships` (restricción que impide membresías traslapadas por cliente) |
 | V5 | Tabla `payments` (monto > 0, referencia única) |
+| V6 | Usuario administrador inicial (ver credenciales de prueba) |
 
 ## Iniciar la aplicación
 
@@ -95,6 +96,35 @@ mvnw.cmd spring-boot:run
 ```
 
 Abrir <http://localhost:8080>.
+
+### Credenciales de prueba
+
+La migración V6 crea un administrador inicial para el primer ingreso:
+
+| Usuario | Contraseña | Rol |
+|---|---|---|
+| `admin` | `Admin123!` | ADMIN |
+
+> Son credenciales **solo para pruebas y demostración**. Cambie la contraseña desde *Usuarios → Editar → Restablecer contraseña* si la aplicación se usa fuera del entorno local.
+
+## Funcionalidades implementadas
+
+### Autenticación y usuarios (etapa 2)
+
+- Inicio y cierre de sesión con formulario propio; sesión HTTP (expira a los 30 min de inactividad) y cambio del id de sesión al iniciar sesión.
+- Contraseñas almacenadas con **BCrypt**; política mínima: 8 caracteres con al menos una letra y un número.
+- Protección **CSRF** en todos los formularios.
+- Mensaje de error genérico al fallar el inicio de sesión (no revela si el usuario existe o está desactivado).
+- Usuario sin distinción de mayúsculas (se guarda en minúsculas).
+- Gestión de usuarios (solo **ADMIN**): listar, buscar, crear, editar nombre y rol, restablecer contraseña, activar/desactivar.
+- Reglas: un usuario no puede desactivarse a sí mismo ni quitarse su rol de administrador, y siempre debe quedar al menos un administrador activo.
+- Páginas de error propias (403, 404, 4xx, 5xx) sin detalles técnicos.
+
+| Sección | ADMIN | EMPLOYEE |
+|---|---|---|
+| Dashboard, clientes, membresías, pagos | ✔ | ✔ |
+| Planes | ✔ (gestiona) | consulta *(etapa 4)* |
+| Usuarios | ✔ | ✘ (403) |
 
 ## Pruebas
 
@@ -107,6 +137,15 @@ mvnw.cmd verify
 - Resultados: `target/surefire-reports/`
 - Cobertura (JaCoCo): `target/site/jacoco/index.html`
 
+| Clase de prueba | Tipo | Qué valida |
+|---|---|---|
+| `FlywayMigrationTest` | Integración | Migraciones aplicadas y tablas creadas |
+| `DatabaseConstraintsTest` | Integración | Restricciones de PostgreSQL (duplicados, traslapes, montos, fechas) |
+| `TimestampTimezoneTest` | Integración | Fechas leídas en la zona horaria del gimnasio |
+| `UserServiceTest` | Unitaria | Reglas de negocio de usuarios |
+| `SecurityAccessTest` | Integración | Inicio/cierre de sesión, usuarios desactivados, acceso por rol, CSRF |
+| `UserControllerTest` | Integración | Gestión de usuarios, validaciones, duplicados, búsqueda sin resultados, 404 |
+
 ## Decisiones técnicas
 
 - **Estado de membresía calculado, no almacenado.** ACTIVA / PRÓXIMA A VENCER / VENCIDA / PROGRAMADA se derivan de las fechas y de la fecha actual; guardarlo provocaría datos desactualizados. Solo se almacena la cancelación.
@@ -117,6 +156,9 @@ mvnw.cmd verify
 - **Testcontainers en lugar de H2:** las migraciones usan funciones propias de PostgreSQL; probar contra el motor real da resultados fiables.
 - **Bootstrap mediante WebJars:** la interfaz funciona sin conexión a internet.
 - **Zona horaria `America/El_Salvador`** mediante un bean `Clock`, que además permite fijar la fecha en las pruebas.
+- **Reglas de acceso centralizadas** en `SecurityConfig` (por URL), en lugar de repartirlas por los controladores.
+- **Errores de negocio en acciones** (p. ej. desactivar) redirigen a la página anterior con un mensaje; solo se usa la *ruta* del encabezado `Referer` para evitar redirecciones a sitios externos.
+- **Entidad `UserAccount`** (tabla `users`) para no confundirla con la clase `User` de Spring Security.
 
 ## Problemas encontrados durante el desarrollo
 
@@ -124,3 +166,8 @@ mvnw.cmd verify
 |---|---|
 | El JDK 21 estaba instalado (descargado por el IDE) pero no en el `PATH` ni en `JAVA_HOME`. | Se configuró `JAVA_HOME` y el `PATH` del usuario. |
 | Maven no estaba instalado. | Se generó el Maven Wrapper (`mvnw.cmd`) con una distribución de Maven ya presente en la caché local. |
+| El menú lateral se veía blanco en pantallas grandes. | Bootstrap aplica `background-color: transparent !important` a `.offcanvas-lg`; se sobrescribió en `app.css`. Detectado en la revisión visual. |
+| Las fechas de creación se mostraban con el día siguiente después de las 18:00 (se leían en UTC). | `hibernate.timezone.default_storage: NORMALIZE`. Se agregó `TimestampTimezoneTest`, verificando que falla sin la corrección. |
+| Errores como `/users/abc/edit` (400) mostraban la página "Whitelabel" de Spring. | Plantilla genérica `error/4xx.html`. |
+| JDK 21 advertía sobre la carga dinámica del agente de Mockito. | Mockito se carga como `-javaagent` en Surefire. |
+| La prueba de restricciones vaciaba la tabla `users` y borraba el administrador inicial que usan otras pruebas. | Se limpian solo las tablas propias de esa prueba. |

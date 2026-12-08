@@ -20,6 +20,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: America/El_Salvador
+        # Las fechas TIMESTAMPTZ se leen en la zona anterior (no en UTC) para mostrarlas correctamente
+        timezone:
+          default_storage: NORMALIZE
 
   flyway:
     enabled: true

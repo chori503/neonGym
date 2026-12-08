@@ -23,7 +23,8 @@ body { background: var(--ng-content-bg); }
 .app-shell { display: flex; min-height: 100vh; }
 
 .app-sidebar {
-    background: var(--ng-sidebar-bg);
+    /* !important: Bootstrap fuerza fondo transparente en .offcanvas-lg en pantallas grandes */
+    background-color: var(--ng-sidebar-bg) !important;
     color: #e6e8f2;
     border-right: 1px solid var(--ng-sidebar-border);
 }
@@ -34,8 +35,12 @@ body { background: var(--ng-content-bg); }
         position: sticky;
         top: 0;
         height: 100vh;
+        display: flex;
+        flex-direction: column;
     }
-    .app-sidebar .offcanvas-header { padding: 1.5rem 1.25rem 1rem; }
+    /* Bootstrap fija flex-grow:0; así el bloque de sesión queda al pie del menú */
+    .app-sidebar .offcanvas-body { flex-grow: 1 !important; overflow-y: auto !important; }
+    .app-sidebar .offcanvas-header { display: flex !important; padding: 1.5rem 1.25rem 1rem; }
     .app-sidebar .offcanvas-body { padding: 0 1rem 1.25rem; }
 }
 
@@ -125,3 +130,7 @@ body { background: var(--ng-content-bg); }
     padding: 1rem;
 }
 .auth-card { width: 100%; max-width: 400px; }
+
+.auth-brand { color: #0e1020; font-size: 1.6rem; }
+.auth-brand span { color: #0f9d87; text-shadow: none; }
+.form-card { max-width: 860px; }
