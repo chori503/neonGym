@@ -1,0 +1,13 @@
+operacion,endpoint,min_ms,promedio_ms,p50_ms,p95_ms,max_ms
+"Dashboard (indicadores)","GET /",55.08,63.90,62.48,74.01,85.71
+"Listado de clientes (página 1)","GET /clients",16.61,19.35,18.65,23.48,29.21
+"Búsqueda de clientes por nombre","GET /clients?q=…",18.86,21.00,20.61,24.17,34.31
+"Búsqueda sin resultados","GET /clients?q=…",9.35,10.30,10.20,11.21,13.09
+"Ficha del cliente con historial","GET /clients/{id}",19.66,22.86,22.62,25.79,28.19
+"Membresías filtradas por estado","GET /memberships?status=expiring_soon",20.82,23.69,23.49,27.15,31.36
+"Pagos por rango de fechas (30 días)","GET /payments?from…&to…",25.39,28.49,28.19,31.54,37.38
+"Registro de cliente","POST /clients",7.06,8.58,8.46,10.01,11.30
+"Asignación de membresía","POST /memberships",13.47,16.16,16.21,17.86,18.92
+"Registro de pago","POST /payments",15.98,18.26,17.99,20.67,22.60
+"Registro de cliente con datos inválidos","POST /clients",4.03,4.90,4.82,5.61,8.75
+"Consulta de registro inexistente","GET /clients/999999999",5.21,6.45,6.45,7.14,8.06

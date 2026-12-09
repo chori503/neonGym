@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado:** las 8 etapas del plan están completas. Resultados de la validación (obtenidos al ejecutar, no estimados) en **[docs/metricas.md](docs/metricas.md)**.
+> **Estado:** las 8 etapas del plan están completas. Validación del 09/12/2026 (obtenida al ejecutar, no estimada): **157/157 pruebas superadas (100 %)**, **96.3 % de cobertura de líneas**, las 12 operaciones principales con **p95 < 75 ms** y **arranque en 8.0 s**. Detalle en **[docs/metricas.md](docs/metricas.md)**.
 
 **Contenido:** [Tecnologías](#tecnologías) · [Arquitectura](#arquitectura) · [Requisitos](#requisitos-previos) · [Configuración](#configuración-del-entorno) · [PostgreSQL](#iniciar-y-detener-postgresql) · [Flyway](#migraciones-flyway) · [Iniciar la aplicación](#iniciar-la-aplicación) · [Funcionalidades](#funcionalidades-implementadas) · [Pruebas](#pruebas) · [Métricas](#métricas-de-validación) · [Decisiones técnicas](#decisiones-técnicas) · [Problemas encontrados](#problemas-encontrados-durante-el-desarrollo) · [Limitaciones](#limitaciones-conocidas)
 
@@ -335,9 +335,9 @@ La estrategia completa, los resultados de la ejecución reportada y la matriz de
 | La primera medición de tiempos de respuesta se hizo con el agente de cobertura JaCoCo activo, que instrumenta el código y aumentaba los tiempos entre un 5 % y un 10 %. | El perfil `metrics` desactiva JaCoCo (`jacoco.skip`). Solo se reportan las mediciones sin el agente. |
 | En PowerShell 5.1, con `$ErrorActionPreference = 'Stop'`, la salida de error de programas externos (p. ej. `java -version`) detiene el script. | El script usa `'Continue'` y detecta los fallos con `$LASTEXITCODE` y `throw`. |
 | El script de métricas mostraba una excepción al leer el registro de arranque cuando el archivo aún estaba vacío. | Se valida el contenido antes de aplicar la expresión regular. Los valores medidos no se veían afectados. |
-| El tiempo de inicio medido (≈ 20 s) es alto para el tamaño de la aplicación. | Se investigó: todas las fases del arranque eran proporcionalmente lentas y el equipo estaba en batería con el plan "Ahorro de energía". No se modificó la configuración del sistema; el script ahora registra el estado de energía en cada medición (ver docs/metricas.md). |
+| El tiempo de inicio medido (≈ 20 s) era alto para el tamaño de la aplicación. | Se investigó: todas las fases del arranque eran proporcionalmente lentas y el equipo estaba en batería con el plan "Ahorro de energía". Repetida con el equipo conectado y en "Alto rendimiento", el arranque bajó a 8.0 s y los tiempos de respuesta entre un 55 % y un 74 %. El script registra ahora el estado de energía en cada medición (docs/metricas.md, sección 2.5). |
 | El paquete `exception` tenía la menor cobertura de ramas: no se probaba la protección contra redirecciones abiertas ni el manejo de violaciones de integridad. | Se agregó `GlobalExceptionHandlerTest` (9 pruebas): 157/157 pruebas superadas y cobertura de líneas del 96.3 %. |
-| La medición final de métricas con el código terminado se interrumpió porque el sistema se quedó sin memoria disponible. | Se reportan los pasos que sí terminaron (docs/metricas.md, sección 2.6); queda pendiente repetir `medir-metricas.cmd`. |
+| La primera medición con el código terminado se interrumpió porque el sistema se quedó sin memoria disponible. | Se repitió en primer plano, con memoria suficiente, y terminó completa (resultados del 09/12/2026). |
 
 ## Limitaciones conocidas
 

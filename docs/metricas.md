@@ -7,7 +7,7 @@ iniciar-db.cmd
 medir-metricas.cmd
 ```
 
-El script (`scripts/medir-metricas.ps1`) genera `target/metricas/resumen.md`. La copia íntegra de la ejecución que se reporta aquí está en [`resultados/resumen-2026-12-08.md`](resultados/resumen-2026-12-08.md), junto con los datos en CSV ([tiempos de respuesta](resultados/tiempos-respuesta-2026-12-08.csv), [tiempo de inicio](resultados/inicio-2026-12-08.csv)).
+El script (`scripts/medir-metricas.ps1`) genera `target/metricas/resumen.md`. La copia íntegra de la ejecución que se reporta aquí está en [`resultados/resumen-2026-12-09.md`](resultados/resumen-2026-12-09.md), junto con los datos en CSV ([pruebas](resultados/pruebas-2026-12-09.csv), [tiempos de respuesta](resultados/tiempos-respuesta-2026-12-09.csv), [tiempo de inicio](resultados/inicio-2026-12-09.csv)). La ejecución anterior, usada como comparación en la sección 2.5, está en [`resultados/resumen-2026-12-08.md`](resultados/resumen-2026-12-08.md).
 
 ## 1. Qué se mide y cómo
 
@@ -27,32 +27,46 @@ Decisiones para que las mediciones sean confiables:
 - **Calentamiento previo** (20 repeticiones) para que la compilación JIT de la JVM no distorsione las primeras muestras.
 - **Se registran las condiciones del equipo** (CPU, memoria, sistema, versiones y estado de energía) porque los tiempos dependen del hardware.
 
-## 2. Resultados (ejecución del 08/12/2026)
+## 2. Resultados (ejecución del 09/12/2026, código final)
 
-**Entorno:** AMD Ryzen 7 4800H (16 hilos), 15.4 GB de RAM, Windows 11 Home, OpenJDK 21.0.12.1, Docker 29.6.1. **El equipo funcionaba con batería y con el plan de energía "Ahorro de energía"** (ver la interpretación).
+**Entorno:** AMD Ryzen 7 4800H (16 hilos), 15.4 GB de RAM, Windows 11 Home, OpenJDK 21.0.12.1, Docker 29.6.1. Equipo **conectado a la corriente, plan de energía "Alto rendimiento"**.
 
 ### 2.1 Pruebas automatizadas
 
 | Indicador | Valor |
 |---|---:|
-| Pruebas ejecutadas | 148 |
-| Exitosas | 148 |
+| Pruebas ejecutadas | 157 |
+| Exitosas | 157 |
 | Fallidas / con error / omitidas | 0 / 0 / 0 |
 | **Porcentaje de éxito** | **100.00 %** |
-| Tiempo de las pruebas (suma de las 19 clases) | 71.0 s |
-| Tiempo total de `mvnw clean verify` | 106.7 s |
+| Tiempo de las pruebas (suma de las 20 clases) | 27.6 s |
+| Tiempo total de `mvnw clean verify` | 42.2 s |
 
-Las 148 pruebas son 72 unitarias (sin base de datos) y 76 de integración (PostgreSQL real). La clase que más tarda (`ClientControllerTest`, ≈ 45 s) es la primera en ejecutarse y absorbe el arranque del contenedor de PostgreSQL y del contexto de Spring, que luego reutilizan las demás.
+Las 157 pruebas son 81 unitarias (sin base de datos) y 76 de integración (PostgreSQL real). El detalle por clase está en [`resultados/pruebas-2026-12-09.csv`](resultados/pruebas-2026-12-09.csv). La primera clase de integración que se ejecuta absorbe el arranque del contenedor de PostgreSQL y del contexto de Spring, que luego reutilizan las demás.
 
 ### 2.2 Cobertura de código
 
 | Métrica | Cubiertas / total | Cobertura |
 |---|---:|---:|
-| Líneas | 1043 / 1089 | **95.8 %** |
-| Ramas (if/switch) | 240 / 283 | **84.8 %** |
-| Instrucciones | 4899 / 5102 | 96.0 % |
+| Líneas | 1049 / 1089 | **96.3 %** |
+| Ramas (if/switch) | 246 / 283 | **86.9 %** |
+| Instrucciones | 4929 / 5102 | 96.6 % |
 
-El paquete con menor cobertura de líneas es el raíz (`com.neongym`, 33.3 %): contiene solo el método `main`, que las pruebas no ejecutan porque arrancan la aplicación por su cuenta. En esta ejecución el paquete `exception` tenía la menor cobertura de ramas (42.9 %): no se probaban la protección contra redirecciones abiertas ni el manejo de violaciones de integridad. Por eso se agregó después `GlobalExceptionHandlerTest` (ver sección 2.6).
+| Paquete | Líneas | Ramas |
+|---|---:|---:|
+| com.neongym | 33.3 % | n/a |
+| com.neongym.config | 100.0 % | n/a |
+| com.neongym.controller | 89.8 % | 76.8 % |
+| com.neongym.controller.support | 100.0 % | 100.0 % |
+| com.neongym.dto | 98.1 % | 85.4 % |
+| com.neongym.entity | 98.9 % | 85.7 % |
+| com.neongym.exception | 100.0 % | 85.7 % |
+| com.neongym.repository | 100.0 % | 77.8 % |
+| com.neongym.security | 100.0 % | 75.0 % |
+| com.neongym.service | 98.2 % | 94.4 % |
+| com.neongym.validation | 97.3 % | 83.3 % |
+
+El paquete raíz (`com.neongym`, 33.3 %) contiene solo el método `main`, que las pruebas no ejecutan porque arrancan la aplicación por su cuenta. La cobertura del paquete `exception` subió de 42.9 % a 85.7 % de ramas al agregar `GlobalExceptionHandlerTest`, después de que la ejecución del 08/12 mostrara que la protección contra redirecciones abiertas no estaba probada.
 
 ### 2.3 Tiempos de respuesta
 
@@ -60,56 +74,55 @@ El paquete con menor cobertura de líneas es el raíz (`com.neongym`, 33.3 %): c
 
 | Operación | Endpoint | Mín (ms) | Promedio (ms) | p50 (ms) | p95 (ms) | Máx (ms) | p95 < 500 ms |
 |---|---|---:|---:|---:|---:|---:|:---:|
-| Dashboard (indicadores) | `GET /` | 131.9 | 148.9 | 144.5 | 175.4 | 228.6 | Sí |
-| Listado de clientes (página 1) | `GET /clients` | 40.7 | 49.3 | 45.3 | 61.8 | 129.5 | Sí |
-| Búsqueda de clientes por nombre | `GET /clients?q=…` | 47.4 | 53.3 | 50.0 | 67.6 | 122.0 | Sí |
-| Búsqueda sin resultados | `GET /clients?q=…` | 20.8 | 24.0 | 22.1 | 34.2 | 37.5 | Sí |
-| Ficha del cliente con historial | `GET /clients/{id}` | 42.2 | 48.1 | 46.8 | 57.4 | 67.4 | Sí |
-| Membresías filtradas por estado | `GET /memberships?status=expiring_soon` | 45.9 | 55.5 | 51.4 | 80.9 | 128.5 | Sí |
-| Pagos por rango de fechas (30 días) | `GET /payments?from…&to…` | 70.3 | 81.8 | 75.9 | 119.9 | 160.3 | Sí |
-| Registro de cliente | `POST /clients` | 16.1 | 18.0 | 17.8 | 20.6 | 23.6 | Sí |
-| Asignación de membresía | `POST /memberships` | 33.2 | 36.4 | 35.9 | 40.4 | 48.2 | Sí |
-| Registro de pago | `POST /payments` | 40.4 | 43.9 | 43.6 | 46.0 | 52.6 | Sí |
-| Registro de cliente con datos inválidos | `POST /clients` | 8.6 | 10.4 | 9.9 | 13.4 | 26.6 | Sí |
-| Consulta de registro inexistente | `GET /clients/999999999` | 12.0 | 14.5 | 13.7 | 21.3 | 24.4 | Sí |
+| Dashboard (indicadores) | `GET /` | 55.1 | 63.9 | 62.5 | 74.0 | 85.7 | Sí |
+| Listado de clientes (página 1) | `GET /clients` | 16.6 | 19.3 | 18.7 | 23.5 | 29.2 | Sí |
+| Búsqueda de clientes por nombre | `GET /clients?q=…` | 18.9 | 21.0 | 20.6 | 24.2 | 34.3 | Sí |
+| Búsqueda sin resultados | `GET /clients?q=…` | 9.4 | 10.3 | 10.2 | 11.2 | 13.1 | Sí |
+| Ficha del cliente con historial | `GET /clients/{id}` | 19.7 | 22.9 | 22.6 | 25.8 | 28.2 | Sí |
+| Membresías filtradas por estado | `GET /memberships?status=expiring_soon` | 20.8 | 23.7 | 23.5 | 27.2 | 31.4 | Sí |
+| Pagos por rango de fechas (30 días) | `GET /payments?from…&to…` | 25.4 | 28.5 | 28.2 | 31.5 | 37.4 | Sí |
+| Registro de cliente | `POST /clients` | 7.1 | 8.6 | 8.5 | 10.0 | 11.3 | Sí |
+| Asignación de membresía | `POST /memberships` | 13.5 | 16.2 | 16.2 | 17.9 | 18.9 | Sí |
+| Registro de pago | `POST /payments` | 16.0 | 18.3 | 18.0 | 20.7 | 22.6 | Sí |
+| Registro de cliente con datos inválidos | `POST /clients` | 4.0 | 4.9 | 4.8 | 5.6 | 8.8 | Sí |
+| Consulta de registro inexistente | `GET /clients/999999999` | 5.2 | 6.4 | 6.4 | 7.1 | 8.1 | Sí |
 
-Las 12 operaciones cumplen el objetivo. La más lenta es el dashboard (p95 = 175.4 ms), porque ejecuta en cada visita unas diez consultas de agregación (conteos por estado, sumas de pagos y saldo pendiente) además de las dos listas. Los registros (`POST`) miden solo el procesamiento y la redirección, sin cargar la página siguiente.
+Las 12 operaciones cumplen el objetivo con amplio margen. La más lenta es el dashboard (p95 = 74.0 ms), porque en cada visita ejecuta más de diez consultas (conteos por estado, sumas de pagos, saldo pendiente y las dos listas). Los registros (`POST`) miden el procesamiento y la redirección, sin cargar la página siguiente.
 
 ### 2.4 Tiempo de inicio
 
 | Arranque | Spring (s) | Proceso JVM (s) |
 |---:|---:|---:|
-| 1 | 20.325 | 22.174 |
-| 2 | 20.043 | 21.696 |
-| 3 | 19.826 | 21.504 |
-| 4 | 20.290 | 22.088 |
-| 5 | 20.251 | 21.876 |
-| **Promedio** | **20.147** | **21.868** |
-| Mínimo / máximo | 19.826 / 20.325 | 21.504 / 22.174 |
+| 1 | 7.545 | 8.137 |
+| 2 | 9.453 | 10.027 |
+| 3 | 7.808 | 8.437 |
+| 4 | 7.487 | 8.085 |
+| 5 | 7.758 | 8.353 |
+| **Promedio** | **8.010** | **8.608** |
+| Mínimo / máximo | 7.487 / 9.453 | 8.085 / 10.027 |
 
 Con el esquema ya migrado (Flyway solo valida las 6 migraciones).
 
-### 2.5 Interpretación y condiciones de la medición
+### 2.5 Efecto de las condiciones de energía
 
-- **El tiempo de inicio (≈ 20 s) es alto para una aplicación de este tamaño.** El registro de un arranque muestra que no hay un único cuello de botella: todas las fases (contexto web ≈ 5 s, Hibernate ≈ 4 s, repositorios y seguridad ≈ 4 s) son proporcionalmente lentas. En el momento de medir, el equipo estaba **en batería con el plan "Ahorro de energía"**, que limita la frecuencia del procesador. Ese factor afecta a todos los tiempos de este documento; **no se cuantificó su efecto** (no se volvió a medir conectado a la corriente). Para un informe comparable se recomienda repetir `medir-metricas.cmd` con el equipo conectado y el plan "Equilibrado"; el script deja registradas esas condiciones en cada ejecución.
+La ejecución anterior (08/12/2026, [`resumen-2026-12-08.md`](resultados/resumen-2026-12-08.md)) se hizo en el mismo equipo pero **con batería y el plan "Ahorro de energía"**. En ese momento el arranque de ≈ 20 s parecía excesivo; el registro mostraba que todas las fases eran proporcionalmente lentas, lo que apuntaba al entorno y no al código. La repetición con el equipo conectado lo confirma:
+
+| Medida | 08/12 · batería, "Ahorro de energía" | 09/12 · corriente, "Alto rendimiento" | Cambio |
+|---|---:|---:|---:|
+| Tiempo de inicio (promedio, Spring) | 20.147 s | 8.010 s | −60 % |
+| `mvnw clean verify` | 106.7 s | 42.2 s | −60 % |
+| Dashboard, p95 | 175.4 ms | 74.0 ms | −58 % |
+| Listado de clientes, p95 | 61.8 ms | 23.5 ms | −62 % |
+| Pagos por rango de fechas, p95 | 119.9 ms | 31.5 ms | −74 % |
+| Registro de pago, p95 | 46.0 ms | 20.7 ms | −55 % |
+
+La comparación no es completamente controlada: la ejecución del 08/12 tenía 148 pruebas (la del 09/12 incluye las 9 de `GlobalExceptionHandlerTest`) y no se aisló ningún otro factor del sistema. Aun así, el código de la aplicación medido era el mismo, y la reducción del 55–74 % en todas las medidas es consistente con la limitación del procesador en modo de ahorro. En ambas condiciones se cumple el objetivo p95 < 500 ms. **Conclusión práctica: las métricas de rendimiento deben tomarse con el equipo conectado y anotando el plan de energía**, que el script ahora registra automáticamente.
+
+Otras condiciones de la medición:
+
 - Los tiempos de respuesta corresponden a **un solo usuario con solicitudes secuenciales**; no son una prueba de carga ni de concurrencia.
 - La aplicación y PostgreSQL (en Docker Desktop) se ejecutaron en el mismo equipo; no hay latencia de red real.
-- Los resultados varían entre ejecuciones: en una ejecución anterior del mismo día, con las mismas condiciones, el p95 del dashboard fue 188.3 ms y el arranque promedió 20.5 s.
-
-### 2.6 Ejecución posterior con el código final (incompleta)
-
-Después de la ejecución reportada se agregó `GlobalExceptionHandlerTest` (9 pruebas) y se repitió `medir-metricas.cmd`. **Esa tercera ejecución se interrumpió** en el quinto arranque del paso de tiempo de inicio, porque el sistema se quedó sin memoria disponible, y no llegó a generar el resumen. El paso 1 sí terminó; sus valores, leídos de los reportes que generó ([`resultados/pruebas-ejecucion3-2026-12-08.csv`](resultados/pruebas-ejecucion3-2026-12-08.csv) y `jacoco.csv`), son:
-
-| Indicador | Ejecución reportada (sección 2.1–2.2) | Ejecución 3 (código final) |
-|---|---:|---:|
-| Pruebas ejecutadas | 148 | 157 |
-| Exitosas | 148 | 157 |
-| Porcentaje de éxito | 100.00 % | 100.00 % |
-| Cobertura de líneas | 95.8 % (1043/1089) | 96.3 % (1049/1089) |
-| Cobertura de ramas | 84.8 % (240/283) | 86.9 % (246/283) |
-| Paquete `exception`: líneas / ramas | 81.8 % / 42.9 % | 100.0 % / 85.7 % |
-
-Los tiempos de respuesta y los cuatro arranques que alcanzaron a completarse en la ejecución 3 no se reportan aquí porque la ejecución quedó incompleta. **Pendiente:** repetir `medir-metricas.cmd` con memoria suficiente (y, de preferencia, con el equipo conectado a la corriente) para obtener un resumen completo del código final.
+- Hubo además una ejecución intermedia el 08/12, interrumpida porque el sistema se quedó sin memoria disponible; no se usa en este documento salvo como evidencia ([`pruebas-ejecucion-incompleta-2026-12-08.csv`](resultados/pruebas-ejecucion-incompleta-2026-12-08.csv)).
 
 ## 3. Calidad de las pruebas
 
@@ -125,7 +138,7 @@ Durante la revisión también se encontraron y corrigieron dos aserciones que si
 
 ## 4. Matriz de escenarios validados
 
-Cada fila está cubierta por pruebas automatizadas, todas superadas tanto en la ejecución reportada (148 pruebas) como en la ejecución 3 (157 pruebas).
+Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecución reportada (157 de 157).
 
 ### 4.1 Datos inválidos
 
@@ -189,4 +202,4 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas tanto en la 
 - **Concurrencia:** el bloqueo de la membresía al registrar pagos (`SELECT … FOR UPDATE`) y la restricción `EXCLUDE` contra traslapes protegen frente a operaciones simultáneas, pero **no hay una prueba automatizada con solicitudes concurrentes**.
 - **Carga:** no se midió el comportamiento con varios usuarios simultáneos.
 - **Interfaz:** la revisión en el navegador (formularios, validación en el cliente, diseño) se hizo manualmente durante el desarrollo; no hay pruebas automatizadas de interfaz.
-- **Energía:** todas las mediciones se tomaron en batería con plan de ahorro de energía (ver 2.5).
+- **Energía y hardware:** los tiempos dependen fuertemente del estado de energía del equipo (ver 2.5); los resultados son válidos para el equipo y las condiciones registrados.
