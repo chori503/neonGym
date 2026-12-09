@@ -4,8 +4,9 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado del desarrollo:** etapas 1 a 7 de 8 completadas (todas las funcionalidades; falta la etapa 8: métricas y documentación final).
-> Las funcionalidades se documentan aquí a medida que se implementan y prueban.
+> **Estado:** las 8 etapas del plan están completas. Resultados de la validación (obtenidos al ejecutar, no estimados) en **[docs/metricas.md](docs/metricas.md)**.
+
+**Contenido:** [Tecnologías](#tecnologías) · [Arquitectura](#arquitectura) · [Requisitos](#requisitos-previos) · [Configuración](#configuración-del-entorno) · [PostgreSQL](#iniciar-y-detener-postgresql) · [Flyway](#migraciones-flyway) · [Iniciar la aplicación](#iniciar-la-aplicación) · [Funcionalidades](#funcionalidades-implementadas) · [Pruebas](#pruebas) · [Métricas](#métricas-de-validación) · [Decisiones técnicas](#decisiones-técnicas) · [Problemas encontrados](#problemas-encontrados-durante-el-desarrollo) · [Limitaciones](#limitaciones-conocidas)
 
 ---
 
@@ -33,6 +34,34 @@ Navegador → Spring Security → controller → service → repository → enti
 - `service`: reglas de negocio y transacciones.
 - `repository`: Spring Data JPA (consultas parametrizadas).
 - `entity`, `dto`, `config`, `exception`, `validation`: según su nombre.
+
+### Estructura del proyecto
+
+```
+neonGym/
+├── docker-compose.yml, .env.example     PostgreSQL 16 (las credenciales reales van en .env, ignorado por Git)
+├── iniciar-db.cmd, detener-db.cmd       Iniciar / detener la base de datos en Windows
+├── medir-metricas.cmd                   Obtener las métricas de validación (scripts/medir-metricas.ps1)
+├── mvnw.cmd, pom.xml                    Maven Wrapper y dependencias
+├── docs/                                Métricas, estrategia de validación y resultados medidos
+└── src/
+    ├── main/java/com/neongym/
+    │   ├── config/        Seguridad, reloj (zona horaria), propiedades de negocio
+    │   ├── controller/    Un controlador por módulo (+ support/ para paginación)
+    │   ├── service/       Reglas de negocio (clientes, planes, membresías, pagos, dashboard, usuarios)
+    │   ├── repository/    Repositorios JPA y filtros (Specifications)
+    │   ├── entity/        Entidades y enums (Role, MembershipStatus, PaymentMethod, PaymentStatus)
+    │   ├── dto/           Formularios (*Form), vistas (*View, *Summary) y filtros
+    │   ├── exception/     Excepciones de negocio y manejador global
+    │   ├── validation/    Validaciones propias (@ValidDocument, @FieldsMatch)
+    │   └── security/      Carga de usuarios para Spring Security
+    ├── main/resources/
+    │   ├── db/migration/  Migraciones Flyway obligatorias (V1–V6)
+    │   ├── db/demo/       Datos ficticios opcionales (V100, perfil demo)
+    │   ├── templates/     Vistas Thymeleaf (layout, fragmentos y una carpeta por módulo)
+    │   └── static/        CSS y JavaScript propios
+    └── test/java/com/neongym/   Pruebas unitarias, de integración y de rendimiento
+```
 
 ## Requisitos previos
 
@@ -241,8 +270,26 @@ mvnw.cmd verify
 | `DashboardControllerTest` | Integración | Estados vacíos e indicadores con formato de moneda |
 | `DemoDataMigrationTest` | Integración (BD propia, perfil `demo`) | La migración de demostración genera todos los estados, respeta las reglas (DUI válido, sin sobrepagos, correos de ejemplo) |
 | `PaymentControllerTest` | Integración | Registro parcial y total, estado de pago, montos/fechas inválidos, referencias, filtros y totales, filtros inválidos, membresías con saldo |
+| `GlobalExceptionHandlerTest` | Unitaria | Redirección segura tras un error (solo la ruta del `Referer`, nunca otro host) y mensaje genérico ante violaciones de integridad |
+
+Además, fuera de la ejecución normal:
+
+| Clase de prueba | Tipo | Qué mide |
+|---|---|---|
+| `ResponseTimeMetricsTest` | Medición (`mvnw.cmd test -Pmetrics`) | Tiempos de respuesta de 12 operaciones con un servidor HTTP real y 1 120 clientes / 1 000 membresías / 1 500 pagos |
 
 > **Verificación de la calidad de las pruebas (prueba de mutación manual):** se cambió a propósito `>` por `>=` en el filtro SQL del estado "Activa"; `MembershipControllerTest` falló como se esperaba (una membresía que vence en 5 días aparecía como activa) y luego se restauró el código. Lo mismo se hizo con la corrección de zona horaria (`TimestampTimezoneTest`) y con la regla de sobrepago (permitiendo $1.00 de más, lo detectaron `PaymentServiceTest` y `PaymentControllerTest`).
+
+## Métricas de validación
+
+```cmd
+iniciar-db.cmd
+medir-metricas.cmd
+```
+
+El script ejecuta todas las pruebas con cobertura, mide los tiempos de respuesta y el tiempo de inicio, y genera `target/metricas/resumen.md` (más archivos CSV). Requiere Docker Desktop y la base iniciada; tarda unos 6 minutos. Registra también el hardware y el estado de energía del equipo, porque los tiempos dependen de ellos.
+
+La estrategia completa, los resultados de la ejecución reportada y la matriz de escenarios validados (datos inválidos, consultas sin resultados, manejo de errores y situaciones límite) están en **[docs/metricas.md](docs/metricas.md)**.
 
 ## Decisiones técnicas
 
@@ -285,3 +332,17 @@ mvnw.cmd verify
 | En las plantillas, `th:unless` junto con `th:replace` en el mismo elemento no tenía efecto (Thymeleaf procesa `th:replace` primero). | Se envolvió la inclusión en `<th:block th:unless="…">`. Detectado en revisión de código antes de ejecutar. |
 | Una aserción de la prueba del filtro por estado era siempre verdadera ("Vencida" también aparece en el menú de estados). | Se ajustó para buscar el nombre exacto del cliente en la tabla y se agregaron los casos límite. |
 | Error de compilación en una prueba nueva: `extracting("campo")` de AssertJ devuelve `Object` y no admite comparar como `long`. | Se usaron referencias de método tipadas (`MembershipView::daysToEnd`). |
+| La primera medición de tiempos de respuesta se hizo con el agente de cobertura JaCoCo activo, que instrumenta el código y aumentaba los tiempos entre un 5 % y un 10 %. | El perfil `metrics` desactiva JaCoCo (`jacoco.skip`). Solo se reportan las mediciones sin el agente. |
+| En PowerShell 5.1, con `$ErrorActionPreference = 'Stop'`, la salida de error de programas externos (p. ej. `java -version`) detiene el script. | El script usa `'Continue'` y detecta los fallos con `$LASTEXITCODE` y `throw`. |
+| El script de métricas mostraba una excepción al leer el registro de arranque cuando el archivo aún estaba vacío. | Se valida el contenido antes de aplicar la expresión regular. Los valores medidos no se veían afectados. |
+| El tiempo de inicio medido (≈ 20 s) es alto para el tamaño de la aplicación. | Se investigó: todas las fases del arranque eran proporcionalmente lentas y el equipo estaba en batería con el plan "Ahorro de energía". No se modificó la configuración del sistema; el script ahora registra el estado de energía en cada medición (ver docs/metricas.md). |
+| El paquete `exception` tenía la menor cobertura de ramas: no se probaba la protección contra redirecciones abiertas ni el manejo de violaciones de integridad. | Se agregó `GlobalExceptionHandlerTest` (9 pruebas): 157/157 pruebas superadas y cobertura de líneas del 96.3 %. |
+| La medición final de métricas con el código terminado se interrumpió porque el sistema se quedó sin memoria disponible. | Se reportan los pasos que sí terminaron (docs/metricas.md, sección 2.6); queda pendiente repetir `medir-metricas.cmd`. |
+
+## Limitaciones conocidas
+
+- **Los pagos no se pueden anular ni corregir** desde la aplicación (decisión de trazabilidad); un pago registrado por error requiere intervención directa en la base de datos. Una mejora posible es una función "anular pago" para ADMIN con motivo y registro de quién la realizó.
+- **No hay pruebas automatizadas de concurrencia ni de carga**; la protección ante operaciones simultáneas se basa en el bloqueo de la membresía y en las restricciones de PostgreSQL.
+- **La interfaz se revisó manualmente** en el navegador; no hay pruebas automatizadas de interfaz.
+- **"Membresías vencidas"** en el dashboard cuenta todas las membresías vencidas, incluidas las de clientes que ya renovaron.
+- No incluye recuperación de contraseña por correo ni notificaciones de vencimiento (fuera del alcance del enunciado).

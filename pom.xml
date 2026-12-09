@@ -23,6 +23,11 @@
         <bootstrap.version>5.3.8</bootstrap.version>
         <bootstrap-icons.version>1.13.2</bootstrap-icons.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <!-- Las pruebas de rendimiento (@Tag("metrics")) se excluyen de la ejecución normal -->
+        <surefire.excludedGroups>metrics</surefire.excludedGroups>
+        <surefire.groups></surefire.groups>
+        <!-- Valor por defecto si JaCoCo no define argLine (p. ej. con jacoco.skip en el perfil metrics) -->
+        <argLine></argLine>
     </properties>
 
     <dependencies>
@@ -133,6 +138,8 @@
                 <configuration>
                     <!-- @{argLine} conserva el agente de JaCoCo; Mockito como agente evita la carga dinámica (JDK 21+) -->
                     <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Xshare:off</argLine>
+                    <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+                    <groups>${surefire.groups}</groups>
                 </configuration>
             </plugin>
             <plugin>
@@ -161,4 +168,17 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- mvnw.cmd test -Pmetrics : ejecuta solo las mediciones de tiempos de respuesta -->
+        <profile>
+            <id>metrics</id>
+            <properties>
+                <surefire.excludedGroups></surefire.excludedGroups>
+                <surefire.groups>metrics</surefire.groups>
+                <!-- Sin el agente de cobertura: la instrumentación alteraría los tiempos medidos -->
+                <jacoco.skip>true</jacoco.skip>
+            </properties>
+        </profile>
+    </profiles>
 </project>
