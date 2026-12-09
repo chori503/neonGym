@@ -1,44 +1,45 @@
 package com.neongym.validation;
 
+import com.neongym.entity.DocumentType;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Reglas para el documento de identidad del cliente.
+ * Reglas del documento de identidad según su tipo.
  * <ul>
- *   <li>DUI salvadoreño: 8 dígitos, guion y dígito verificador ({@code 12345678-4}). Se verifica el dígito.</li>
- *   <li>Otros documentos (pasaporte, carné de residente): 5 a 20 letras, números o guiones.</li>
+ *   <li>DUI: 8 dígitos, guion y dígito verificador ({@code 12345678-4}). Se verifica el dígito.</li>
+ *   <li>Pasaporte y carné de residente: 6 a 20 letras o números, sin símbolos (se guardan en mayúsculas).</li>
  * </ul>
  */
 public final class DocumentNumbers {
 
-    private static final Pattern DUI_LIKE = Pattern.compile("^\\d{8}-?\\d$");
-    private static final Pattern OTHER = Pattern.compile("^[A-Z0-9][A-Z0-9-]{3,18}[A-Z0-9]$");
+    private static final Pattern DUI = Pattern.compile(ValidationPatterns.DUI);
+    private static final Pattern FOREIGN = Pattern.compile(ValidationPatterns.FOREIGN_DOCUMENT);
 
     private DocumentNumbers() {
     }
 
-    /** Mayúsculas, sin espacios y, si es un DUI sin guion, con el guion agregado. */
-    public static String normalize(String value) {
+    /** DUI: agrega el guion si falta. Otros: mayúsculas. En ambos casos sin espacios alrededor. */
+    public static String normalize(DocumentType type, String value) {
         if (value == null) {
             return null;
         }
-        String v = value.trim().replace(" ", "").toUpperCase(Locale.ROOT);
-        if (v.matches("^\\d{9}$")) {
+        String v = value.trim().toUpperCase(Locale.ROOT);
+        if (type == DocumentType.DUI && v.matches("^\\d{9}$")) {
             v = v.substring(0, 8) + "-" + v.substring(8);
         }
         return v;
     }
 
-    public static boolean isValid(String value) {
-        String v = normalize(value);
-        if (v == null || v.isEmpty()) {
+    public static boolean isValid(DocumentType type, String value) {
+        if (type == null || value == null || value.isBlank()) {
             return false;
         }
-        if (DUI_LIKE.matcher(v).matches()) {
-            return isValidDui(v);
-        }
-        return OTHER.matcher(v).matches();
+        String v = value.trim();
+        return switch (type) {
+            case DUI -> DUI.matcher(v).matches() && isValidDui(normalize(type, v));
+            case PASSPORT, RESIDENT_CARD -> FOREIGN.matcher(v).matches();
+        };
     }
 
     /** Algoritmo del DUI: pesos 9..2 sobre los 8 primeros dígitos; verificador = (10 - suma mod 10) mod 10. */
@@ -50,5 +51,16 @@ public final class DocumentNumbers {
         }
         int expected = (10 - sum % 10) % 10;
         return Character.digit(digits.charAt(8), 10) == expected;
+    }
+
+    /** Mensaje de error específico para el tipo seleccionado. */
+    public static String errorMessage(DocumentType type, String value) {
+        if (type == DocumentType.DUI) {
+            String v = value == null ? "" : value.trim();
+            return DUI.matcher(v).matches()
+                    ? "El dígito verificador del DUI no es correcto"
+                    : "El DUI debe tener 8 dígitos, guion y dígito verificador (ej.: 12345678-9)";
+        }
+        return "El " + type.getLabel().toLowerCase(Locale.ROOT) + " debe tener de 6 a 20 letras o números, sin símbolos";
     }
 }

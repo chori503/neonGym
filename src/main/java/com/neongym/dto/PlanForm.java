@@ -7,17 +7,22 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import com.neongym.validation.ValidationPatterns;
 import java.math.BigDecimal;
 
 /** Datos de creación/edición de un plan de membresía. */
 public class PlanForm {
 
     @NotBlank(message = "El nombre es obligatorio")
-    @Size(max = 80, message = "Máximo 80 caracteres")
+    @Size(min = 2, max = 80, message = "Entre 2 y 80 caracteres")
+    @Pattern(regexp = ValidationPatterns.PLAN_NAME,
+            message = "Solo letras, números, espacios y . , ' ( ) / + - ; debe empezar con letra o número")
     private String name;
 
     @Size(max = 500, message = "Máximo 500 caracteres")
+    @Pattern(regexp = ValidationPatterns.FREE_TEXT, message = "La descripción contiene caracteres no permitidos (< > o de control)")
     private String description;
 
     @NotNull(message = "La duración es obligatoria")

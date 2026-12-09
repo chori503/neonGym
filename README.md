@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado:** las 8 etapas del plan están completas. Validación del 09/12/2026 (obtenida al ejecutar, no estimada): **157/157 pruebas superadas (100 %)**, **96.3 % de cobertura de líneas**, las 12 operaciones principales con **p95 < 75 ms** y **arranque en 8.0 s**. Detalle en **[docs/metricas.md](docs/metricas.md)**. Después se agregó la anulación de pagos (166/166 pruebas superadas en `mvnw verify`; ver docs/metricas.md, sección 2.6).
+> **Estado:** las 8 etapas del plan están completas. Validación del 09/12/2026 (obtenida al ejecutar, no estimada): **157/157 pruebas superadas (100 %)**, **96.3 % de cobertura de líneas**, las 12 operaciones principales con **p95 < 75 ms** y **arranque en 8.0 s**. Detalle en **[docs/metricas.md](docs/metricas.md)**. Después se agregaron la anulación de pagos y la validación estricta de formularios (277/277 pruebas superadas en `mvnw verify`; ver docs/metricas.md, sección 2.6).
 
 **Contenido:** [Tecnologías](#tecnologías) · [Arquitectura](#arquitectura) · [Requisitos](#requisitos-previos) · [Configuración](#configuración-del-entorno) · [PostgreSQL](#iniciar-y-detener-postgresql) · [Flyway](#migraciones-flyway) · [Iniciar la aplicación](#iniciar-la-aplicación) · [Funcionalidades](#funcionalidades-implementadas) · [Pruebas](#pruebas) · [Métricas](#métricas-de-validación) · [Decisiones técnicas](#decisiones-técnicas) · [Problemas encontrados](#problemas-encontrados-durante-el-desarrollo) · [Limitaciones](#limitaciones-conocidas)
 
@@ -117,6 +117,7 @@ El esquema se administra **exclusivamente** con Flyway (`src/main/resources/db/m
 | V5 | Tabla `payments` (monto > 0, referencia única) |
 | V6 | Usuario administrador inicial (ver credenciales de prueba) |
 | V7 | Anulación de pagos (fecha, usuario y motivo; referencia única solo entre pagos válidos) |
+| V8 | Tipo de documento del cliente (DUI, pasaporte, carné de residente) y formatos estrictos de documento y teléfono |
 | V100 *(opcional, `db/demo`)* | Datos **ficticios** de demostración; solo con el perfil `demo` |
 
 ## Iniciar la aplicación
@@ -182,11 +183,8 @@ Además lista las 5 membresías que vencen antes (con acceso directo a **Renovar
 - Registro, consulta, edición y activación/desactivación de clientes (ADMIN y EMPLOYEE).
 - Búsqueda por nombre, apellido, nombre completo (en cualquier orden) o documento, con filtro por estado y paginación de 10 en 10.
 - Los comodines de SQL (`%`, `_`) escritos en la búsqueda se tratan como texto literal.
-- Validaciones (en el navegador y en el servidor):
-  - Nombre y apellido obligatorios; solo letras (con tildes), espacios, apóstrofo, punto y guion.
-  - **Documento:** DUI con **dígito verificador** (`12345678-4`) u otro documento de 5 a 20 letras/números. Se guarda en mayúsculas y se agrega el guion al DUI si falta.
-  - Teléfono y correo opcionales, con formato válido; correo guardado en minúsculas.
-  - Sin documentos ni correos duplicados (en el servicio y con índices únicos en PostgreSQL).
+- Validaciones: ver [Validación de formularios](#validación-de-formularios).
+- Sin documentos ni correos duplicados (en el servicio y con índices únicos en PostgreSQL).
 - La fecha de registro se asigna automáticamente con la fecha local del gimnasio y no se modifica al editar.
 - La ficha del cliente muestra su historial de membresías y de pagos.
 
@@ -241,6 +239,32 @@ Además lista las 5 membresías que vencen antes (con acceso directo a **Renovar
 - Si se anulan todos los pagos de una membresía, esta vuelve a poder cancelarse.
 - El historial de pagos tiene un filtro de **estado**: Válidos (por defecto), Anulados o Todos.
 
+### Validación de formularios
+
+Cada campo se valida en **tres niveles**:
+
+1. **Navegador (al escribir):** los caracteres no permitidos **no se pueden escribir ni pegar**, y las máscaras dan formato automáticamente (`app.js`, atributos `data-input` / `data-mask`). Es una ayuda: se puede saltar.
+2. **Servidor (regla definitiva):** Bean Validation en los DTOs, con las expresiones de `ValidationPatterns` y validadores propios (`@ValidDocument`, `@FieldsMatch`); los datos se normalizan antes de guardarse.
+3. **PostgreSQL:** restricciones `CHECK`, índices únicos y claves foráneas.
+
+| Campo | Regla | Al escribir |
+|---|---|---|
+| Nombre, apellido, nombre completo de usuario | 2 a 80/120 caracteres; solo letras (con tildes y ñ), espacio simple, apóstrofo, punto y guion; sin números | Se descartan números, símbolos y espacios dobles |
+| Tipo de documento | DUI, Pasaporte o Carné de residente | Cambia la máscara del número |
+| DUI | 8 dígitos, guion y **dígito verificador** correcto | Solo dígitos; el guion se agrega solo; avisa si el verificador es incorrecto |
+| Pasaporte / carné de residente | 6 a 20 letras o números, sin símbolos | Solo letras y números, en mayúsculas |
+| Teléfono (opcional) | 8 dígitos de El Salvador que inician con 2, 6 o 7; se guarda como `####-####` | Solo dígitos; el guion se agrega solo |
+| Correo (opcional) | usuario@dominio.ext (extensión de 2+ letras), sin espacios; se guarda en minúsculas | Se descartan los espacios |
+| Usuario del sistema | 3 a 50: letras sin tilde, dígitos, punto, guion, guion bajo | Se descartan otros caracteres |
+| Contraseña | 8 a 72 caracteres con al menos una letra y un número | — |
+| Nombre de plan | 2 a 80: letras, números, espacio y `. , ' ( ) / + -`; empieza con letra o número | Se descartan otros caracteres |
+| Duración del plan | Entero de 1 a 3650 | No se pueden escribir `e`, `+`, `-`, `.` |
+| Precio, monto | 0.00 (0.01 en pagos) a 99,999.99, máximo 2 decimales | No se pueden escribir `e`, `+`, `-`; se recortan decimales extra |
+| Referencia de pago | Letras, números, espacio, `. / -`; empieza y termina con letra o número | Mayúsculas; se descartan otros caracteres |
+| Dirección, descripción, notas, motivo de anulación | Texto libre sin `<`, `>` ni caracteres de control (se permiten saltos de línea) | Se descartan `<`, `>` y caracteres de control |
+| Fechas | Fecha real (no 30/02) dentro del rango permitido | Selector de fecha con mínimo y máximo |
+| Búsquedas | Máximo 100 caracteres; `%` y `_` se buscan como texto | `maxlength` |
+
 | Sección | ADMIN | EMPLOYEE |
 |---|---|---|
 | Dashboard, clientes, membresías (asignar y consultar), pagos | ✔ | ✔ |
@@ -281,6 +305,7 @@ mvnw.cmd verify
 | `DemoDataMigrationTest` | Integración (BD propia, perfil `demo`) | La migración de demostración genera todos los estados, respeta las reglas (DUI válido, sin sobrepagos, correos de ejemplo) |
 | `PaymentControllerTest` | Integración | Registro parcial y total, estado de pago, montos/fechas inválidos, referencias, filtros y totales, filtros inválidos, membresías con saldo |
 | `PaymentServiceTest` / `PaymentControllerTest` (anulación) | Unitaria / Integración | Anulación con motivo, sin repetir, solo ADMIN; saldo restaurado; referencia reutilizable; filtros por estado; cancelación tras anular |
+| `FormValidationTest` | Unitaria | Cada campo de cada formulario con valores válidos, inválidos y límites (nombres, teléfonos, documentos según tipo, correos, textos libres, referencias, montos) |
 | `GlobalExceptionHandlerTest` | Unitaria | Redirección segura tras un error (solo la ruta del `Referer`, nunca otro host) y mensaje genérico ante violaciones de integridad |
 
 Además, fuera de la ejecución normal:
@@ -314,7 +339,10 @@ La estrategia completa, los resultados de la ejecución reportada y la matriz de
 - **Zona horaria `America/El_Salvador`** mediante un bean `Clock`, que además permite fijar la fecha en las pruebas.
 - **Reglas de acceso centralizadas** en `SecurityConfig` (por URL), en lugar de repartirlas por los controladores.
 - **Errores de negocio en acciones** (p. ej. desactivar) redirigen a la página anterior con un mensaje; solo se usa la *ruta* del encabezado `Referer` para evitar redirecciones a sitios externos.
-- **Documento de identidad:** se valida el DUI salvadoreño con su dígito verificador y se aceptan otros documentos (pasaporte, carné de residente) con formato alfanumérico, para no excluir a clientes extranjeros.
+- **Tipo de documento explícito** (DUI, pasaporte, carné de residente): permite aplicar a cada uno su propio formato y máscara de entrada; el DUI se valida con su dígito verificador y los documentos extranjeros no excluyen a clientes de otros países.
+- **Teléfono solo de El Salvador** (8 dígitos, inicia con 2, 6 o 7): evita letras y formatos ambiguos; como consecuencia, no se aceptan números extranjeros.
+- **Restricciones de formato `NOT VALID` en PostgreSQL** (V8): se aplican a todo registro nuevo o modificado sin impedir migrar bases con datos antiguos que no puedan normalizarse automáticamente.
+- **Texto libre sin `<` ni `>`:** Thymeleaf ya escapa todo al mostrarlo (no hay riesgo de XSS); el rechazo es una defensa adicional y evita datos con apariencia de código.
 - **Paginación en el servidor** (Spring Data `Page`) en lugar de cargar todos los registros.
 - **Rango de la fecha de inicio** (30 días atrás / 90 adelante): permite registrar una membresía que empezó unos días antes o programar una renovación, pero evita errores de digitación (p. ej. año equivocado).
 - **Cancelar en lugar de eliminar:** las membresías no se borran para conservar el historial; la cancelación libera el periodo para una nueva asignación.
@@ -349,6 +377,8 @@ La estrategia completa, los resultados de la ejecución reportada y la matriz de
 | El script de métricas mostraba una excepción al leer el registro de arranque cuando el archivo aún estaba vacío. | Se valida el contenido antes de aplicar la expresión regular. Los valores medidos no se veían afectados. |
 | El tiempo de inicio medido (≈ 20 s) era alto para el tamaño de la aplicación. | Se investigó: todas las fases del arranque eran proporcionalmente lentas y el equipo estaba en batería con el plan "Ahorro de energía". Repetida con el equipo conectado y en "Alto rendimiento", el arranque bajó a 8.0 s y los tiempos de respuesta entre un 55 % y un 74 %. El script registra ahora el estado de energía en cada medición (docs/metricas.md, sección 2.5). |
 | El paquete `exception` tenía la menor cobertura de ramas: no se probaba la protección contra redirecciones abiertas ni el manejo de violaciones de integridad. | Se agregó `GlobalExceptionHandlerTest` (9 pruebas): 157/157 pruebas superadas y cobertura de líneas del 96.3 %. |
+| La prueba de validaciones detectó que un nombre con **tabulación** ("Ana⇥María") se aceptaba: `\s` incluye tabuladores y saltos de línea. | La regla de nombres solo admite el espacio normal; mismo cambio en el patrón HTML. |
+| En las pruebas del navegador, el inicio de sesión fallaba si se navegaba a otra página antes de que terminara la respuesta. | Se espera la redirección antes de continuar (problema de la automatización, no de la aplicación). |
 | La primera medición con el código terminado se interrumpió porque el sistema se quedó sin memoria disponible. | Se repitió en primer plano, con memoria suficiente, y terminó completa (resultados del 09/12/2026). |
 
 ## Limitaciones conocidas

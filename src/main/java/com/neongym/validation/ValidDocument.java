@@ -8,15 +8,21 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Documento de identidad válido según {@link DocumentNumbers}. Un valor vacío se deja a @NotBlank. */
+/**
+ * Valida el número de documento según el tipo seleccionado (validación de clase, porque depende de
+ * dos campos). El error se asocia al campo del número. Un número vacío se deja a @NotBlank.
+ */
 @Documented
-@Target({ElementType.FIELD, ElementType.PARAMETER})
+@Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Constraint(validatedBy = ValidDocumentValidator.class)
 public @interface ValidDocument {
 
-    String message() default "Documento no válido. DUI: 12345678-9 (con dígito verificador correcto); "
-            + "otros documentos: 5 a 20 letras o números";
+    String typeField() default "documentType";
+
+    String numberField() default "documentNumber";
+
+    String message() default "Documento no válido";
 
     Class<?>[] groups() default {};
 

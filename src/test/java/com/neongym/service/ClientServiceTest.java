@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.neongym.dto.ClientForm;
 import com.neongym.dto.ClientSummary;
 import com.neongym.entity.Client;
+import com.neongym.entity.DocumentType;
 import com.neongym.exception.DuplicateResourceException;
 import com.neongym.repository.ClientRepository;
 import java.time.Clock;
@@ -44,13 +45,14 @@ class ClientServiceTest {
     void createNormalizesDataAndUsesLocalRegistrationDate() {
         when(repository.save(any(Client.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ClientSummary created = service.create(form("  ana   maría ", " Pérez ", "123456784", " ANA@Ejemplo.COM ", "  "));
+        ClientSummary created = service.create(form("  ana   maría ", " Pérez ", "123456784", " ANA@Ejemplo.COM ", "71234567"));
 
         assertThat(created.firstName()).isEqualTo("ana maría");
         assertThat(created.lastName()).isEqualTo("Pérez");
         assertThat(created.documentNumber()).isEqualTo("12345678-4");
         assertThat(created.email()).isEqualTo("ana@ejemplo.com");
-        assertThat(created.phone()).isNull();
+        assertThat(created.documentType()).isEqualTo(DocumentType.DUI);
+        assertThat(created.phone()).isEqualTo("7123-4567");
         assertThat(created.registrationDate()).isEqualTo(LocalDate.of(2026, 3, 15));
         assertThat(created.active()).isTrue();
     }
@@ -76,7 +78,7 @@ class ClientServiceTest {
 
     @Test
     void updateAllowsKeepingOwnDocumentButNotAnotherClients() {
-        Client existing = new Client("Ana", "Pérez", "12345678-4", LocalDate.of(2026, 1, 1));
+        Client existing = new Client("Ana", "Pérez", DocumentType.DUI, "12345678-4", LocalDate.of(2026, 1, 1));
         when(repository.findById(1L)).thenReturn(Optional.of(existing));
         when(repository.existsByDocumentNumberAndIdNot("12345678-4", 1L)).thenReturn(false);
 
@@ -90,9 +92,23 @@ class ClientServiceTest {
     }
 
     @Test
-    void searchEscapesLikeWildcards() {
+    void passportIsStoredInUppercaseAndBlankPhoneAsNull() {
+        when(repository.save(any(Client.class))).thenAnswer(inv -> inv.getArgument(0));
+        ClientForm f = form("Mario", "Demo", " a1234567 ", null, "   ");
+        f.setDocumentType(DocumentType.PASSPORT);
+
+        ClientSummary created = service.create(f);
+
+        assertThat(created.documentNumber()).isEqualTo("A1234567");
+        assertThat(created.documentType()).isEqualTo(DocumentType.PASSPORT);
+        assertThat(created.phone()).isNull();
+    }
+
+    @Test
+    void searchEscapesLikeWildcardsAndLimitsLength() {
         assertThat(SearchPatterns.contains(" 50%_Off ")).isEqualTo("%50\\%\\_off%");
         assertThat(SearchPatterns.contains(null)).isEqualTo("%%");
+        assertThat(SearchPatterns.contains("x".repeat(500))).hasSize(SearchPatterns.MAX_LENGTH + 2);
     }
 
     private static ClientForm form(String first, String last, String doc, String email, String phone) {

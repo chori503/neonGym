@@ -78,10 +78,10 @@ class ResponseTimeMetricsTest {
         login();
 
         long sampleClientId = jdbc.queryForObject(
-                "SELECT id FROM clients WHERE document_number = 'PERF-00500'", Long.class);
+                "SELECT id FROM clients WHERE document_number = 'PERF00500'", Long.class);
         long planId = jdbc.queryForObject("SELECT id FROM membership_plans WHERE name = 'Perf Mensual'", Long.class);
         List<Long> freeClients = jdbc.queryForList(
-                "SELECT id FROM clients WHERE document_number LIKE 'PERFA-%' ORDER BY id", Long.class);
+                "SELECT id FROM clients WHERE document_number LIKE 'PERFA%' ORDER BY id", Long.class);
         List<Long> openMemberships = jdbc.queryForList(
                 "SELECT id FROM memberships ORDER BY id LIMIT 200", Long.class);
         AtomicInteger newClient = new AtomicInteger();
@@ -91,8 +91,8 @@ class ResponseTimeMetricsTest {
         List<Result> results = new ArrayList<>();
         results.add(measure("Dashboard (indicadores)", "GET /", () -> get("/"), 200));
         results.add(measure("Listado de clientes (página 1)", "GET /clients", () -> get("/clients"), 200));
-        results.add(measure("Búsqueda de clientes por nombre", "GET /clients?q=…",
-                () -> get("/clients?q=rendimiento5"), 200));
+        results.add(measure("Búsqueda de clientes por documento", "GET /clients?q=…",
+                () -> get("/clients?q=perf0050"), 200));
         results.add(measure("Búsqueda sin resultados", "GET /clients?q=…",
                 () -> get("/clients?q=zzz-sin-resultados"), 200));
         results.add(measure("Ficha del cliente con historial", "GET /clients/{id}",
@@ -103,8 +103,8 @@ class ResponseTimeMetricsTest {
                 () -> get("/payments?from=" + today.minusDays(30) + "&to=" + today), 200));
         results.add(measure("Registro de cliente", "POST /clients",
                 () -> post("/clients", Map.of(
-                        "firstName", "Nuevo", "lastName", "Rendimiento",
-                        "documentNumber", String.format("PERFN-%05d", newClient.incrementAndGet()),
+                        "firstName", "Nuevo", "lastName", "Rendimiento", "documentType", "PASSPORT",
+                        "documentNumber", String.format("PERFN%05d", newClient.incrementAndGet()),
                         "phone", "7000-0000")), 302));
         results.add(measure("Asignación de membresía", "POST /memberships",
                 () -> post("/memberships", Map.of(
@@ -127,8 +127,8 @@ class ResponseTimeMetricsTest {
     private Map<String, Integer> seed() {
         jdbc.update("INSERT INTO membership_plans (name, duration_days, price) VALUES ('Perf Mensual', 30, 25.00)");
         jdbc.update("""
-                INSERT INTO clients (first_name, last_name, document_number, email, registration_date)
-                SELECT 'Cliente' || g, 'Rendimiento' || g, 'PERF-' || lpad(g::text, 5, '0'),
+                INSERT INTO clients (first_name, last_name, document_type, document_number, email, registration_date)
+                SELECT 'Cliente', 'Rendimiento', 'PASSPORT', 'PERF' || lpad(g::text, 5, '0'),
                        'perf' || g || '@example.com', CURRENT_DATE - (g % 300)
                 FROM generate_series(1, ?) g
                 """, CLIENTS);
@@ -137,7 +137,7 @@ class ResponseTimeMetricsTest {
                 INSERT INTO memberships (client_id, plan_id, start_date, end_date, applied_price, created_by)
                 SELECT c.id, p.id, CURRENT_DATE - (c.id % 60)::int, CURRENT_DATE - (c.id % 60)::int + 29, 25.00, u.id
                 FROM clients c, membership_plans p, users u
-                WHERE c.document_number LIKE 'PERF-%' AND p.name = 'Perf Mensual' AND u.username = 'admin'
+                WHERE c.document_number LIKE 'PERF0%' AND p.name = 'Perf Mensual' AND u.username = 'admin'
                 """);
         jdbc.update("""
                 INSERT INTO payments (membership_id, amount, payment_date, method, registered_by)
@@ -150,8 +150,8 @@ class ResponseTimeMetricsTest {
                 """);
         // Clientes sin membresía para medir la asignación
         jdbc.update("""
-                INSERT INTO clients (first_name, last_name, document_number, registration_date)
-                SELECT 'Libre' || g, 'Rendimiento', 'PERFA-' || lpad(g::text, 5, '0'), CURRENT_DATE
+                INSERT INTO clients (first_name, last_name, document_type, document_number, registration_date)
+                SELECT 'Libre', 'Rendimiento', 'PASSPORT', 'PERFA' || lpad(g::text, 5, '0'), CURRENT_DATE
                 FROM generate_series(1, ?) g
                 """, WARMUP + SAMPLES);
 

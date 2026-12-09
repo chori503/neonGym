@@ -32,7 +32,7 @@
                                     <span class="input-group-text">$</span>
                                     <input type="number" id="amount" th:field="*{amount}" class="form-control"
                                            th:classappend="${#fields.hasErrors('amount')} ? 'is-invalid'"
-                                           required min="0.01" th:max="${membership.balance()}" step="0.01">
+                                           required min="0.01" th:max="${membership.balance()}" step="0.01" inputmode="decimal" data-input="money">
                                     <div class="invalid-feedback" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}"></div>
                                     <div class="invalid-feedback" th:unless="${#fields.hasErrors('amount')}"
                                          th:text="${'Ingrese un monto entre $0.01 y $' + #numbers.formatDecimal(membership.balance(), 1, 'COMMA', 2, 'POINT') + ' (saldo pendiente).'}">
@@ -62,14 +62,14 @@
                                     <span class="text-danger" id="referenceRequiredMark" hidden>*</span></label>
                                 <input type="text" id="reference" th:field="*{reference}" class="form-control" maxlength="60"
                                        th:classappend="${#fields.hasErrors('reference')} ? 'is-invalid'"
-                                       pattern="[A-Za-z0-9][A-Za-z0-9 .\/\-]*" placeholder="N.º de voucher o transacción" autocomplete="off">
+                                       pattern="[A-Za-z0-9]([A-Za-z0-9 .\/\-]*[A-Za-z0-9])?" placeholder="N.º de voucher o transacción" autocomplete="off" data-input="reference">
                                 <div class="invalid-feedback" th:if="${#fields.hasErrors('reference')}" th:errors="*{reference}"></div>
                                 <div class="invalid-feedback" th:unless="${#fields.hasErrors('reference')}">
                                     Obligatoria para tarjeta y transferencia (letras, números, punto, guion o barra).</div>
                             </div>
                             <div class="col-12">
                                 <label for="notes" class="form-label">Notas</label>
-                                <input type="text" id="notes" th:field="*{notes}" class="form-control" maxlength="255"
+                                <input type="text" id="notes" th:field="*{notes}" class="form-control" maxlength="255" data-input="free-text"
                                        th:classappend="${#fields.hasErrors('notes')} ? 'is-invalid'">
                                 <div class="invalid-feedback" th:errors="*{notes}"></div>
                             </div>

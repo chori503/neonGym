@@ -33,7 +33,7 @@
                         <div class="mb-4">
                             <label for="reason" class="form-label">Motivo de la anulación <span class="text-danger">*</span></label>
                             <textarea id="reason" th:field="*{reason}" class="form-control" rows="3" required
-                                      minlength="5" maxlength="255"
+                                      minlength="5" maxlength="255" data-input="free-text"
                                       th:classappend="${#fields.hasErrors('reason')} ? 'is-invalid'"
                                       placeholder="Ej.: monto digitado incorrectamente; se registra de nuevo"></textarea>
                             <div class="invalid-feedback" th:if="${#fields.hasErrors('reason')}" th:errors="*{reason}"></div>

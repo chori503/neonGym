@@ -23,48 +23,57 @@
                         <label for="firstName" class="form-label">Nombre <span class="text-danger">*</span></label>
                         <input type="text" id="firstName" th:field="*{firstName}" class="form-control"
                                th:classappend="${#fields.hasErrors('firstName')} ? 'is-invalid'"
-                               required maxlength="80" autocomplete="off">
+                               required minlength="2" maxlength="80" autocomplete="off" data-input="person-name" pattern="\p{L}(?:[\p{L}'.\-]| (?=\p{L}))*[\p{L}.]">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('firstName')}" th:errors="*{firstName}"></div>
-                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('firstName')}">El nombre es obligatorio.</div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('firstName')}">El nombre es obligatorio (al menos 2 letras).</div>
                     </div>
                     <div class="col-md-6">
                         <label for="lastName" class="form-label">Apellido <span class="text-danger">*</span></label>
                         <input type="text" id="lastName" th:field="*{lastName}" class="form-control"
                                th:classappend="${#fields.hasErrors('lastName')} ? 'is-invalid'"
-                               required maxlength="80" autocomplete="off">
+                               required minlength="2" maxlength="80" autocomplete="off" data-input="person-name" pattern="\p{L}(?:[\p{L}'.\-]| (?=\p{L}))*[\p{L}.]">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('lastName')}" th:errors="*{lastName}"></div>
-                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('lastName')}">El apellido es obligatorio.</div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('lastName')}">El apellido es obligatorio (al menos 2 letras).</div>
                     </div>
                     <div class="col-md-6">
-                        <label for="documentNumber" class="form-label">Documento de identidad <span class="text-danger">*</span></label>
+                        <label for="documentType" class="form-label">Tipo de documento <span class="text-danger">*</span></label>
+                        <select id="documentType" th:field="*{documentType}" class="form-select" required
+                                th:classappend="${#fields.hasErrors('documentType')} ? 'is-invalid'">
+                            <option th:each="t : ${documentTypes}" th:value="${t}" th:text="${t.label}"
+                                    th:attr="data-example=${t.example}">DUI</option>
+                        </select>
+                        <div class="invalid-feedback" th:errors="*{documentType}">Seleccione el tipo.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="documentNumber" class="form-label">Número de documento <span class="text-danger">*</span></label>
                         <input type="text" id="documentNumber" th:field="*{documentNumber}" class="form-control"
                                th:classappend="${#fields.hasErrors('documentNumber')} ? 'is-invalid'"
-                               required minlength="5" maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9\- ]{3,18}[A-Za-z0-9]"
-                               autocomplete="off">
+                               required maxlength="20" autocomplete="off" data-document-for="documentType">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('documentNumber')}" th:errors="*{documentNumber}"></div>
-                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('documentNumber')}">
-                            Ingrese un DUI (12345678-9) u otro documento de 5 a 20 caracteres.</div>
-                        <div class="form-text">DUI con guion y dígito verificador, o pasaporte / carné de residente.</div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('documentNumber')}" id="documentNumberHelp">
+                            DUI: 8 dígitos y dígito verificador. Pasaporte o carné: 6 a 20 letras o números.</div>
+                        <div class="form-text" id="documentFormatHint">DUI: solo números; el guion se agrega solo.</div>
                     </div>
                     <div class="col-md-6">
                         <label for="phone" class="form-label">Teléfono</label>
-                        <input type="tel" id="phone" th:field="*{phone}" class="form-control"
+                        <input type="tel" id="phone" th:field="*{phone}" class="form-control" inputmode="numeric"
                                th:classappend="${#fields.hasErrors('phone')} ? 'is-invalid'"
-                               maxlength="20" pattern="\+?[0-9][0-9 \-]{6,18}[0-9]" placeholder="7123-4567">
+                               maxlength="9" pattern="[267][0-9]{3}-?[0-9]{4}" placeholder="7123-4567" data-mask="phone">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('phone')}" th:errors="*{phone}"></div>
-                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('phone')}">Teléfono no válido (ej.: 7123-4567).</div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('phone')}">
+                            8 dígitos que inicien con 2, 6 o 7 (ej.: 7123-4567).</div>
                     </div>
                     <div class="col-md-6">
                         <label for="email" class="form-label">Correo electrónico</label>
                         <input type="email" id="email" th:field="*{email}" class="form-control"
                                th:classappend="${#fields.hasErrors('email')} ? 'is-invalid'" maxlength="120"
-                               placeholder="nombre@ejemplo.com">
+                               placeholder="nombre@ejemplo.com" data-input="email" autocomplete="off">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('email')}" th:errors="*{email}"></div>
                         <div class="invalid-feedback" th:unless="${#fields.hasErrors('email')}">Correo electrónico no válido.</div>
                     </div>
                     <div class="col-12">
                         <label for="address" class="form-label">Dirección</label>
-                        <textarea id="address" th:field="*{address}" class="form-control" rows="2" maxlength="255"
+                        <textarea id="address" th:field="*{address}" class="form-control" rows="2" maxlength="255" data-input="free-text"
                                   th:classappend="${#fields.hasErrors('address')} ? 'is-invalid'"></textarea>
                         <div class="invalid-feedback" th:errors="*{address}"></div>
                     </div>

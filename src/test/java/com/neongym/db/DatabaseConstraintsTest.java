@@ -108,6 +108,26 @@ class DatabaseConstraintsTest {
     }
 
     @Test
+    void rejectsMalformedPhoneAndDocumentFormats() {
+        // Teléfono: solo ####-#### iniciando con 2, 6 o 7
+        assertThatThrownBy(() -> jdbc.update("UPDATE clients SET phone = '7123-45AB' WHERE id = ?", clientId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("UPDATE clients SET phone = '+503 71234567' WHERE id = ?", clientId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatCode(() -> jdbc.update("UPDATE clients SET phone = '7123-4567' WHERE id = ?", clientId))
+                .doesNotThrowAnyException();
+        // Documento: el formato depende del tipo
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO clients (first_name, last_name, document_type, document_number) "
+                + "VALUES ('X', 'Y', 'DUI', '1234567A-1')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO clients (first_name, last_name, document_type, document_number) "
+                + "VALUES ('X', 'Y', 'PASSPORT', 'pas-123456')"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatCode(() -> jdbc.update("INSERT INTO clients (first_name, last_name, document_type, document_number) "
+                + "VALUES ('X', 'Y', 'PASSPORT', 'PAS123456')")).doesNotThrowAnyException();
+    }
+
+    @Test
     void voidedPaymentRequiresDateUserAndReason() {
         long membershipId = insertMembership("2026-01-01", "2026-01-30", false);
         insertPayment(membershipId, "10.00", "TRX-200");

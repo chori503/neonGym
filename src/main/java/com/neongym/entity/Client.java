@@ -2,6 +2,8 @@ package com.neongym.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -22,6 +24,10 @@ public class Client extends AuditableEntity {
 
     @Column(name = "last_name", nullable = false, length = 80)
     private String lastName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "document_type", nullable = false, length = 20)
+    private DocumentType documentType = DocumentType.DUI;
 
     @Column(name = "document_number", nullable = false, unique = true, length = 20)
     private String documentNumber;
@@ -45,9 +51,11 @@ public class Client extends AuditableEntity {
         // requerido por JPA
     }
 
-    public Client(String firstName, String lastName, String documentNumber, LocalDate registrationDate) {
+    public Client(String firstName, String lastName, DocumentType documentType, String documentNumber,
+                  LocalDate registrationDate) {
         this.firstName = firstName;
         this.lastName = lastName;
+        this.documentType = documentType;
         this.documentNumber = documentNumber;
         this.registrationDate = registrationDate;
     }
@@ -74,6 +82,14 @@ public class Client extends AuditableEntity {
 
     public void setLastName(String lastName) {
         this.lastName = lastName;
+    }
+
+    public DocumentType getDocumentType() {
+        return documentType;
+    }
+
+    public void setDocumentType(DocumentType documentType) {
+        this.documentType = documentType;
     }
 
     public String getDocumentNumber() {

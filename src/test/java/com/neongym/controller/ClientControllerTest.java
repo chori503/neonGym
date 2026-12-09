@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 import com.neongym.entity.Client;
+import com.neongym.entity.DocumentType;
 import com.neongym.repository.ClientRepository;
 import com.neongym.support.IntegrationTest;
 import java.time.LocalDate;
@@ -73,6 +74,7 @@ class ClientControllerTest {
         mvc.perform(post("/clients").with(csrf())
                         .param("firstName", "Mario")
                         .param("lastName", "Demo")
+                        .param("documentType", "PASSPORT")
                         .param("documentNumber", "A1234567")
                         .param("phone", "")
                         .param("email", "   ")
@@ -151,7 +153,7 @@ class ClientControllerTest {
     @Test
     void paginatesTenClientsPerPage() throws Exception {
         for (int i = 0; i < 12; i++) {
-            clients.save(client("Socio", String.format("Apellido%02d", i), "DOC-" + (10000 + i), null));
+            clients.save(client("Socio", String.format("Apellido%02d", i), "DOC" + (10000 + i), null));
         }
 
         mvc.perform(get("/clients"))
@@ -178,12 +180,12 @@ class ClientControllerTest {
                         .param("firstName", "Lucía")
                         .param("lastName", "Ficticia Gómez")
                         .param("documentNumber", "12345678-4")
-                        .param("phone", "+503 7123-4567"))
+                        .param("phone", "71234567"))
                 .andExpect(redirectedUrlPattern("/clients/*"));
 
         Client updated = clients.findById(saved.getId()).orElseThrow();
         assertThat(updated.getLastName()).isEqualTo("Ficticia Gómez");
-        assertThat(updated.getPhone()).isEqualTo("+503 7123-4567");
+        assertThat(updated.getPhone()).isEqualTo("7123-4567");
         assertThat(updated.getRegistrationDate()).isEqualTo(registered);
     }
 
@@ -209,7 +211,8 @@ class ClientControllerTest {
     }
 
     private static Client client(String first, String last, String doc, String email) {
-        Client c = new Client(first, last, doc, LocalDate.of(2026, 1, 10));
+        DocumentType type = doc.matches("\\d{8}-\\d") ? DocumentType.DUI : DocumentType.PASSPORT;
+        Client c = new Client(first, last, type, doc, LocalDate.of(2026, 1, 10));
         c.setEmail(email);
         return c;
     }

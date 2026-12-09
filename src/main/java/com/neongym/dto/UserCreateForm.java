@@ -18,6 +18,7 @@ public class UserCreateForm {
 
     @NotBlank(message = "El nombre completo es obligatorio")
     @Size(max = 120, message = "Máximo 120 caracteres")
+    @Pattern(regexp = ValidationPatterns.PERSON_NAME, message = "Solo letras (al menos 2), sin números ni símbolos; se permiten espacios, apóstrofo, punto y guion")
     private String fullName;
 
     @NotNull(message = "Seleccione un rol")

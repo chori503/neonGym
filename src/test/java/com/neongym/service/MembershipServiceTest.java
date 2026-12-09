@@ -13,6 +13,7 @@ import com.neongym.config.AppProperties;
 import com.neongym.dto.MembershipForm;
 import com.neongym.dto.MembershipView;
 import com.neongym.entity.Client;
+import com.neongym.entity.DocumentType;
 import com.neongym.entity.Membership;
 import com.neongym.entity.MembershipPlan;
 import com.neongym.entity.MembershipStatus;
@@ -63,7 +64,7 @@ class MembershipServiceTest {
         service = new MembershipService(repository, payments, clientService, planService, users,
                 new MembershipStatusCalculator(clock, props), props);
 
-        client = new Client("Ana", "Ficticia", "12345678-4", TODAY);
+        client = new Client("Ana", "Ficticia", DocumentType.DUI, "12345678-4", TODAY);
         plan = new MembershipPlan("Mensual", null, 30, new BigDecimal("25.00"));
         lenient().when(clientService.getClient(1L)).thenReturn(client);
         lenient().when(planService.getPlan(2L)).thenReturn(plan);

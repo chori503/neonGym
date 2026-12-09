@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import com.neongym.validation.ValidationPatterns;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -31,11 +32,12 @@ public class PaymentForm {
     private PaymentMethod method;
 
     @Size(max = 60, message = "Máximo 60 caracteres")
-    @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9 ./-]*$",
-            message = "Solo letras, números, espacios, punto, guion o barra")
+    @Pattern(regexp = ValidationPatterns.REFERENCE,
+            message = "Solo letras, números, espacios, punto, guion o barra; debe empezar y terminar con letra o número")
     private String reference;
 
     @Size(max = 255, message = "Máximo 255 caracteres")
+    @Pattern(regexp = ValidationPatterns.FREE_TEXT, message = "Las notas contienen caracteres no permitidos (< > o de control)")
     private String notes;
 
     public Long getMembershipId() {

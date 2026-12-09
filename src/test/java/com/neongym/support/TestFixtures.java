@@ -1,6 +1,7 @@
 package com.neongym.support;
 
 import com.neongym.entity.Client;
+import com.neongym.entity.DocumentType;
 import com.neongym.entity.Membership;
 import com.neongym.entity.MembershipPlan;
 import com.neongym.entity.Payment;
@@ -50,7 +51,7 @@ public class TestFixtures {
 
     public Client client(String firstName, String lastName) {
         int n = SEQ.incrementAndGet();
-        return clients.save(new Client(firstName, lastName, String.format("TST-%05d", n), today()));
+        return clients.save(new Client(firstName, lastName, DocumentType.PASSPORT, String.format("TST%05d", n), today()));
     }
 
     public Client inactiveClient(String firstName, String lastName) {

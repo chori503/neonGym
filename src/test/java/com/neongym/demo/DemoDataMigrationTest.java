@@ -3,6 +3,7 @@ package com.neongym.demo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.neongym.dto.DashboardSummary;
+import com.neongym.entity.DocumentType;
 import com.neongym.service.DashboardService;
 import com.neongym.support.TestcontainersConfiguration;
 import com.neongym.validation.DocumentNumbers;
@@ -49,8 +50,10 @@ class DemoDataMigrationTest {
 
     @Test
     void demoDataRespectsBusinessRules() {
-        List<String> documents = jdbc.queryForList("SELECT document_number FROM clients", String.class);
-        assertThat(documents).allMatch(DocumentNumbers::isValid, "DUI ficticio con dígito verificador válido");
+        List<String> documents = jdbc.queryForList(
+                "SELECT document_number FROM clients WHERE document_type = 'DUI'", String.class);
+        assertThat(documents).hasSize(14)
+                .allMatch(d -> DocumentNumbers.isValid(DocumentType.DUI, d), "DUI ficticio con dígito verificador válido");
 
         Integer overpaid = jdbc.queryForObject("""
                 SELECT count(*) FROM memberships m

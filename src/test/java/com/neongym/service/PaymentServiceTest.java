@@ -12,6 +12,7 @@ import com.neongym.config.AppProperties;
 import com.neongym.dto.PaymentForm;
 import com.neongym.dto.PaymentView;
 import com.neongym.entity.Client;
+import com.neongym.entity.DocumentType;
 import com.neongym.entity.Membership;
 import com.neongym.entity.MembershipPlan;
 import com.neongym.entity.Payment;
@@ -59,7 +60,7 @@ class PaymentServiceTest {
         Clock clock = Clock.fixed(TODAY.atTime(10, 0).toInstant(ZoneOffset.ofHours(-6)), ZoneId.of("America/El_Salvador"));
         service = new PaymentService(repository, memberships, users, new MembershipStatusCalculator(clock, props), props);
 
-        Client client = new Client("Ana", "Ficticia", "12345678-4", TODAY);
+        Client client = new Client("Ana", "Ficticia", DocumentType.DUI, "12345678-4", TODAY);
         MembershipPlan plan = new MembershipPlan("Mensual", null, 30, new BigDecimal("25.00"));
         UserAccount admin = new UserAccount("admin", "x", "Admin", Role.ADMIN);
         membership = new Membership(client, plan, TODAY, TODAY.plusDays(29), new BigDecimal("25.00"), admin);

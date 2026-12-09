@@ -25,7 +25,7 @@
                         <label for="username" class="form-label">Usuario <span class="text-danger">*</span></label>
                         <input type="text" id="username" th:field="*{username}" class="form-control"
                                th:classappend="${#fields.hasErrors('username')} ? 'is-invalid'"
-                               required pattern="[a-zA-Z0-9._\-]{3,50}" maxlength="50" autocomplete="off">
+                               required pattern="[a-zA-Z0-9._\-]{3,50}" minlength="3" maxlength="50" autocomplete="off" data-input="username">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('username')}" th:errors="*{username}"></div>
                         <div class="invalid-feedback" th:unless="${#fields.hasErrors('username')}">
                             De 3 a 50 caracteres: letras, números, punto, guion o guion bajo.</div>
@@ -42,9 +42,9 @@
                     <div class="col-12">
                         <label for="fullName" class="form-label">Nombre completo <span class="text-danger">*</span></label>
                         <input type="text" id="fullName" th:field="*{fullName}" class="form-control"
-                               th:classappend="${#fields.hasErrors('fullName')} ? 'is-invalid'" required maxlength="120">
+                               th:classappend="${#fields.hasErrors('fullName')} ? 'is-invalid'" required minlength="2" maxlength="120" data-input="person-name" pattern="\p{L}(?:[\p{L}'.\-]| (?=\p{L}))*[\p{L}.]">
                         <div class="invalid-feedback" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}"></div>
-                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('fullName')}">El nombre completo es obligatorio.</div>
+                        <div class="invalid-feedback" th:unless="${#fields.hasErrors('fullName')}">El nombre completo es obligatorio (solo letras).</div>
                     </div>
                     <div class="col-md-6">
                         <label for="password" class="form-label">Contraseña <span class="text-danger">*</span></label>

@@ -126,7 +126,12 @@ Otras condiciones de la medición:
 
 ### 2.6 Cambios posteriores a la ejecución reportada
 
-Después de la medición del 09/12/2026 se agregó la **anulación de pagos** (migración V7 y 9 pruebas nuevas). Con ese cambio, `mvnw verify` ejecutó **166 pruebas, 166 superadas, 0 fallidas**. No se repitió todavía `medir-metricas.cmd`, por lo que la cobertura y los tiempos de este documento corresponden al código anterior a la anulación. Para actualizarlos basta con volver a ejecutar el script.
+Después de la medición del 09/12/2026 se agregaron:
+
+- la **anulación de pagos** (migración V7 y 9 pruebas): `mvnw verify` → 166/166;
+- la **validación estricta de formularios** (migración V8 con tipo de documento y formatos, filtros de entrada en el navegador y `FormValidationTest` con 98 casos, más pruebas de restricciones en PostgreSQL): `mvnw verify` → **277 pruebas, 277 superadas, 0 fallidas**.
+
+No se repitió todavía `medir-metricas.cmd`, por lo que la cobertura y los tiempos de este documento corresponden al código anterior a esos cambios. Para actualizarlos basta con volver a ejecutar el script.
 
 ## 3. Calidad de las pruebas
 
@@ -164,6 +169,9 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 | Anulación sin motivo, con motivo de menos de 5 caracteres o de un pago ya anulado | Rechazada | `PaymentControllerTest.voidRequiresReasonAndCannotRepeat`, `PaymentServiceTest.cannotVoidTwiceOrWithoutReason` |
 | Pago marcado como anulado sin fecha, usuario o motivo (directamente en PostgreSQL) | La base de datos lo rechaza | `DatabaseConstraintsTest.voidedPaymentRequiresDateUserAndReason` |
 | Restricciones directamente en PostgreSQL (duplicados, traslapes, montos, fechas invertidas) | La base de datos rechaza el registro | `DatabaseConstraintsTest` |
+
+| Letras o símbolos en teléfono, DUI con letras, nombres con números, tabuladores o símbolos, correos mal formados, pasaportes con guiones, `<script>` en textos libres, referencias con símbolos al inicio o al final | Rechazados por el servidor (y no se pueden escribir en el navegador) | `FormValidationTest` (98 casos) |
+| Teléfono o documento con formato incorrecto insertado directamente en PostgreSQL | La base de datos lo rechaza | `DatabaseConstraintsTest.rejectsMalformedPhoneAndDocumentFormats` |
 
 ### 4.2 Consultas sin resultados
 

@@ -4,6 +4,7 @@ import com.neongym.controller.support.PageLinks;
 import com.neongym.dto.ClientForm;
 import com.neongym.dto.ClientSummary;
 import com.neongym.dto.StatusFilter;
+import com.neongym.entity.DocumentType;
 import com.neongym.exception.DuplicateResourceException;
 import com.neongym.service.ClientService;
 import com.neongym.service.MembershipService;
@@ -65,6 +66,11 @@ public class ClientController {
         model.addAttribute("status", filter.param());
         model.addAttribute("pageBaseUrl", PageLinks.baseUrl("/clients", filters));
         return "clients/list";
+    }
+
+    @ModelAttribute("documentTypes")
+    public DocumentType[] documentTypes() {
+        return DocumentType.values();
     }
 
     @GetMapping("/new")

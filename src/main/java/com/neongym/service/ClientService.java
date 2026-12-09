@@ -8,6 +8,7 @@ import com.neongym.exception.DuplicateResourceException;
 import com.neongym.exception.ResourceNotFoundException;
 import com.neongym.repository.ClientRepository;
 import com.neongym.validation.DocumentNumbers;
+import com.neongym.validation.PhoneNumbers;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Locale;
@@ -50,6 +51,7 @@ public class ClientService {
         ClientForm form = new ClientForm();
         form.setFirstName(c.getFirstName());
         form.setLastName(c.getLastName());
+        form.setDocumentType(c.getDocumentType());
         form.setDocumentNumber(c.getDocumentNumber());
         form.setPhone(c.getPhone());
         form.setEmail(c.getEmail());
@@ -58,7 +60,7 @@ public class ClientService {
     }
 
     public ClientSummary create(ClientForm form) {
-        String document = DocumentNumbers.normalize(form.getDocumentNumber());
+        String document = DocumentNumbers.normalize(form.getDocumentType(), form.getDocumentNumber());
         String email = normalizeEmail(form.getEmail());
         if (repository.existsByDocumentNumber(document)) {
             throw duplicateDocument();
@@ -66,15 +68,15 @@ public class ClientService {
         if (email != null && repository.existsByEmailIgnoreCase(email)) {
             throw duplicateEmail();
         }
-        Client client = new Client(clean(form.getFirstName()), clean(form.getLastName()), document,
-                LocalDate.now(clock));
+        Client client = new Client(clean(form.getFirstName()), clean(form.getLastName()), form.getDocumentType(),
+                document, LocalDate.now(clock));
         applyContactData(client, form, email);
         return ClientSummary.from(repository.save(client));
     }
 
     public ClientSummary update(Long id, ClientForm form) {
         Client client = getClient(id);
-        String document = DocumentNumbers.normalize(form.getDocumentNumber());
+        String document = DocumentNumbers.normalize(form.getDocumentType(), form.getDocumentNumber());
         String email = normalizeEmail(form.getEmail());
         if (repository.existsByDocumentNumberAndIdNot(document, id)) {
             throw duplicateDocument();
@@ -84,6 +86,7 @@ public class ClientService {
         }
         client.setFirstName(clean(form.getFirstName()));
         client.setLastName(clean(form.getLastName()));
+        client.setDocumentType(form.getDocumentType());
         client.setDocumentNumber(document);
         applyContactData(client, form, email);
         return ClientSummary.from(client);
@@ -101,7 +104,7 @@ public class ClientService {
     }
 
     private static void applyContactData(Client client, ClientForm form, String email) {
-        client.setPhone(blankToNull(form.getPhone()));
+        client.setPhone(PhoneNumbers.normalize(form.getPhone()));
         client.setEmail(email);
         client.setAddress(blankToNull(form.getAddress()));
     }
