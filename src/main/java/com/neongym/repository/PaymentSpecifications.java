@@ -37,6 +37,10 @@ public final class PaymentSpecifications {
         return (root, query, cb) -> cb.lessThanOrEqualTo(root.get("paymentDate"), to);
     }
 
+    public static Specification<Payment> isVoided(boolean voided) {
+        return (root, query, cb) -> cb.equal(root.get("voided"), voided);
+    }
+
     public static Specification<Payment> hasMethod(PaymentMethod method) {
         return (root, query, cb) -> cb.equal(root.get("method"), method);
     }

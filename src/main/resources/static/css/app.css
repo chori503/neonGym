@@ -151,3 +151,7 @@ body { background: var(--ng-content-bg); }
 .stat-icon-good { background: #e3f4e8; color: #1e7b3c; }
 .stat-icon-warning { background: #fff3d6; color: #8a5a00; }
 .stat-icon-critical { background: #fde5e5; color: #b42323; }
+
+/* ---------- Pagos anulados ---------- */
+.payment-voided td { color: #8a8fa3; }
+.payment-voided .payment-amount { text-decoration: line-through; }

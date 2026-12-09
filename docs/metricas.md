@@ -124,6 +124,10 @@ Otras condiciones de la medición:
 - La aplicación y PostgreSQL (en Docker Desktop) se ejecutaron en el mismo equipo; no hay latencia de red real.
 - Hubo además una ejecución intermedia el 08/12, interrumpida porque el sistema se quedó sin memoria disponible; no se usa en este documento salvo como evidencia ([`pruebas-ejecucion-incompleta-2026-12-08.csv`](resultados/pruebas-ejecucion-incompleta-2026-12-08.csv)).
 
+### 2.6 Cambios posteriores a la ejecución reportada
+
+Después de la medición del 09/12/2026 se agregó la **anulación de pagos** (migración V7 y 9 pruebas nuevas). Con ese cambio, `mvnw verify` ejecutó **166 pruebas, 166 superadas, 0 fallidas**. No se repitió todavía `medir-metricas.cmd`, por lo que la cobertura y los tiempos de este documento corresponden al código anterior a la anulación. Para actualizarlos basta con volver a ejecutar el script.
+
 ## 3. Calidad de las pruebas
 
 Que todas las pruebas pasen solo es significativo si las pruebas detectan errores. Además de la cobertura, se hicieron **pruebas de mutación manuales**: se introdujo un defecto a propósito, se confirmó que alguna prueba fallaba y se restauró el código.
@@ -133,6 +137,7 @@ Que todas las pruebas pasen solo es significativo si las pruebas detectan errore
 | Filtro SQL de "Activa" con `>=` en lugar de `>` (una membresía que vence en 5 días aparecía como activa) | `MembershipControllerTest.filtersListByComputedStatus` |
 | Regla de sobrepago relajada ($1.00 de tolerancia) | `PaymentServiceTest.rejectsAmountAboveBalance` y `PaymentControllerTest.rejectsOverpaymentAndFullyPaidMembership` |
 | Sin la corrección de zona horaria (fechas leídas en UTC) | `TimestampTimezoneTest` |
+| Pagos anulados contados en el saldo de la membresía (sin `p.voided = false`) | `PaymentControllerTest.adminVoidsPaymentAndBalanceIsRestored` y `membershipWhosePaymentsWereAllVoidedCanBeCancelled` |
 
 Durante la revisión también se encontraron y corrigieron dos aserciones que siempre se cumplían (ver "Problemas encontrados" en el README).
 
@@ -156,6 +161,8 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 | Pago de 0, negativo, con 3 decimales o con texto; fecha futura | Rechazado | `PaymentControllerTest.rejectsInvalidAmountsAndDates` |
 | Pago mayor que el saldo; pago en membresía ya pagada o cancelada | Rechazado | `PaymentControllerTest`, `PaymentServiceTest` |
 | Tarjeta o transferencia sin referencia; referencia repetida | Error en el campo referencia | `PaymentControllerTest.referenceIsRequiredForCardAndMustBeUnique` |
+| Anulación sin motivo, con motivo de menos de 5 caracteres o de un pago ya anulado | Rechazada | `PaymentControllerTest.voidRequiresReasonAndCannotRepeat`, `PaymentServiceTest.cannotVoidTwiceOrWithoutReason` |
+| Pago marcado como anulado sin fecha, usuario o motivo (directamente en PostgreSQL) | La base de datos lo rechaza | `DatabaseConstraintsTest.voidedPaymentRequiresDateUserAndReason` |
 | Restricciones directamente en PostgreSQL (duplicados, traslapes, montos, fechas invertidas) | La base de datos rechaza el registro | `DatabaseConstraintsTest` |
 
 ### 4.2 Consultas sin resultados
@@ -176,7 +183,7 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 |---|---|---|
 | Registro inexistente (cliente, usuario, plan, membresía) | Página 404 propia, sin detalles técnicos | `ClientControllerTest.nonExistentClientShowsNotFound`, `UserControllerTest.editingNonExistentUserShowsNotFoundPage`, `PlanControllerTest.emptyListAndMissingPlan`, `MembershipControllerTest.notFoundCases`, `PaymentControllerTest.missingMembershipReturnsNotFound` |
 | Acceso sin iniciar sesión | Redirección al login | `SecurityAccessTest.anonymousUserIsRedirectedToLogin` |
-| EMPLOYEE en gestión de usuarios, edición de planes o cancelación de membresías | 403 y sin cambios en los datos | `SecurityAccessTest.employeeCannotAccessUserManagement`, `PlanControllerTest.employeeCanOnlyViewPlans`, `MembershipControllerTest.employeeCannotCancel` |
+| EMPLOYEE en gestión de usuarios, edición de planes, cancelación de membresías o anulación de pagos | 403 y sin cambios en los datos | `SecurityAccessTest.employeeCannotAccessUserManagement`, `PlanControllerTest.employeeCanOnlyViewPlans`, `MembershipControllerTest.employeeCannotCancel`, `PaymentControllerTest.employeeCannotVoidPayments` |
 | Formulario sin token CSRF | 403 | `SecurityAccessTest.postWithoutCsrfTokenIsRejected` |
 | Credenciales incorrectas, usuario inexistente o desactivado | Mismo mensaje genérico (no revela cuál falló) | `SecurityAccessTest` |
 | Filtros con fechas mal escritas, rango invertido o método inexistente | Mensaje en la página, no error 400 | `PaymentControllerTest.invalidFiltersShowMessagesInsteadOfErrors` |
@@ -193,6 +200,8 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 | Fecha de inicio exactamente en los límites permitidos (30 días atrás / 90 adelante) | `MembershipServiceTest.rejectsStartDateOutsideAllowedRange` |
 | Renovación consecutiva (el día siguiente al vencimiento sí se permite) | `MembershipControllerTest.allowsConsecutiveRenewal` |
 | Pago por el saldo exacto (se permite) y por un centavo más (se rechaza) | `PaymentServiceTest.acceptsExactRemainingBalance`, `rejectsAmountAboveBalance` |
+| Reutilizar la referencia de un pago anulado (se permite) y repetirla entre dos pagos válidos (se rechaza) | `DatabaseConstraintsTest.referenceOfVoidedPaymentCanBeReused`, `PaymentControllerTest.adminVoidsPaymentAndBalanceIsRestored` |
+| Pagos anulados excluidos de ingresos, saldo pendiente y últimos pagos del dashboard | `DashboardServiceTest.computesEveryIndicatorFromTheDatabase`, `PaymentControllerTest.historyExcludesVoidedByDefaultAndCanShowThem` |
 | Último administrador activo (no se puede desactivar ni degradar) | `UserServiceTest` |
 | Paginación con página negativa o fuera de rango | `ClientControllerTest.paginatesTenClientsPerPage` |
 | Registro a las 23:30 en El Salvador (05:30 UTC del día siguiente): la fecha debe ser la local | `ClientServiceTest.createNormalizesDataAndUsesLocalRegistrationDate`, `TimestampTimezoneTest` |

@@ -30,9 +30,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Registro y consulta de pagos. Reglas: la membresía no puede estar cancelada, el monto no puede
- * superar el saldo pendiente, la fecha no puede ser futura ni demasiado antigua, y la referencia
- * (obligatoria para tarjeta y transferencia) no puede repetirse.
+ * Registro, consulta y anulación de pagos. Reglas: la membresía no puede estar cancelada, el monto no
+ * puede superar el saldo pendiente, la fecha no puede ser futura ni demasiado antigua, y la referencia
+ * (obligatoria para tarjeta y transferencia) no puede repetirse entre pagos válidos.
+ * Un pago anulado se conserva (con usuario, fecha y motivo) pero no cuenta para saldos ni ingresos.
  */
 @Service
 @Transactional
@@ -83,7 +84,7 @@ public class PaymentService {
             throw new InvalidFieldException("reference",
                     "La referencia es obligatoria para pagos con " + form.getMethod().getLabel().toLowerCase(Locale.ROOT));
         }
-        if (reference != null && repository.existsByReferenceIgnoreCase(reference)) {
+        if (reference != null && repository.existsByReferenceIgnoreCaseAndVoidedFalse(reference)) {
             throw duplicateReference();
         }
 
@@ -100,6 +101,30 @@ public class PaymentService {
         return PaymentView.from(payment);
     }
 
+    /**
+     * Anula un pago. Solo ADMIN (ver SecurityConfig). El pago se conserva para la trazabilidad y deja
+     * de contar para el saldo de la membresía y los ingresos; su referencia puede volver a usarse.
+     */
+    public PaymentView voidPayment(Long id, String reason, String actingUsername) {
+        Payment payment = getPayment(id);
+        if (payment.isVoided()) {
+            throw new BusinessException("El pago ya está anulado");
+        }
+        String cleanReason = blankToNull(reason);
+        if (cleanReason == null || cleanReason.length() < 5) {
+            throw new BusinessException("Indique el motivo de la anulación (mínimo 5 caracteres)");
+        }
+        UserAccount by = users.findByUsername(actingUsername)
+                .orElseThrow(() -> new BusinessException("No se pudo identificar al usuario que anula el pago"));
+        payment.voidPayment(by, cleanReason);
+        return PaymentView.from(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentView findById(Long id) {
+        return PaymentView.from(getPayment(id));
+    }
+
     @Transactional(readOnly = true)
     public Page<PaymentView> search(PaymentFilter filter, int page) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), PAGE_SIZE,
@@ -107,16 +132,21 @@ public class PaymentService {
         return repository.findAll(toSpecification(filter), pageable).map(PaymentView::from);
     }
 
-    /** Total de los pagos que cumplen el filtro (todas las páginas). */
+    /**
+     * Total de los pagos que cumplen el filtro (todas las páginas). Con el estado "Anulados" suma los
+     * anulados; en cualquier otro caso, solo los válidos (un pago anulado nunca cuenta como ingreso).
+     */
     @Transactional(readOnly = true)
     public BigDecimal total(PaymentFilter filter) {
-        return repository.sumAmount(toSpecification(filter));
+        boolean voided = filter.getState() == PaymentFilter.State.VOIDED;
+        return repository.sumAmount(toSpecification(filter).and(PaymentSpecifications.isVoided(voided)));
     }
 
     /** Los últimos pagos registrados (por fecha de pago y orden de registro). */
     @Transactional(readOnly = true)
     public List<PaymentView> recent(int limit) {
         PageRequest pageable = PageRequest.of(0, limit, Sort.by(Sort.Order.desc("paymentDate"), Sort.Order.desc("id")));
+        // El filtro por defecto muestra solo pagos válidos
         return repository.findAll(toSpecification(new PaymentFilter()), pageable).map(PaymentView::from).getContent();
     }
 
@@ -151,6 +181,11 @@ public class PaymentService {
         if (filter.getMethod() != null) {
             spec = spec.and(PaymentSpecifications.hasMethod(filter.getMethod()));
         }
+        if (filter.getState() == PaymentFilter.State.VALID) {
+            spec = spec.and(PaymentSpecifications.isVoided(false));
+        } else if (filter.getState() == PaymentFilter.State.VOIDED) {
+            spec = spec.and(PaymentSpecifications.isVoided(true));
+        }
         return spec;
     }
 
@@ -161,6 +196,11 @@ public class PaymentService {
         if (date.isBefore(minPaymentDate())) {
             throw new BusinessException("La fecha de pago no puede ser anterior al " + DATE.format(minPaymentDate()));
         }
+    }
+
+    private Payment getPayment(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("El pago solicitado no existe"));
     }
 
     private static DuplicateResourceException duplicateReference() {

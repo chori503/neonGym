@@ -22,7 +22,7 @@ class FlywayMigrationTest {
         Integer failed = jdbc.queryForObject(
                 "SELECT count(*) FROM flyway_schema_history WHERE NOT success", Integer.class);
 
-        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6");
+        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7");
         assertThat(failed).isZero();
     }
 

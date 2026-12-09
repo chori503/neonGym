@@ -17,7 +17,7 @@
     <div class="card">
         <div class="card-body">
             <form th:action="@{/payments}" th:object="${filter}" method="get" class="row g-2 mb-3 align-items-end" role="search">
-                <div class="col-md-4">
+                <div class="col-md-12 col-xl-4">
                     <label class="form-label small mb-1" for="q">Cliente</label>
                     <input type="search" id="q" th:field="*{q}" class="form-control" maxlength="100"
                            placeholder="Nombre, apellido o documento">
@@ -31,6 +31,12 @@
                     <label class="form-label small mb-1" for="to">Hasta</label>
                     <input type="date" id="to" th:field="*{to}" class="form-control"
                            th:classappend="${#fields.hasErrors('to')} ? 'is-invalid'">
+                </div>
+                <div class="col-sm-6 col-md-2">
+                    <label class="form-label small mb-1" for="state">Estado</label>
+                    <select id="state" th:field="*{state}" class="form-select">
+                        <option th:each="s : ${states}" th:value="${s}" th:text="${s.label}">Válidos</option>
+                    </select>
                 </div>
                 <div class="col-sm-6 col-md-2">
                     <label class="form-label small mb-1" for="method">Método</label>
@@ -49,6 +55,7 @@
                         <p class="mb-0" th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</p>
                         <p class="mb-0" th:if="${#fields.hasErrors('from') or #fields.hasErrors('to')}">Ingrese fechas válidas.</p>
                         <p class="mb-0" th:if="${#fields.hasErrors('method')}">Método de pago no válido.</p>
+                        <p class="mb-0" th:if="${#fields.hasErrors('state')}">Estado no válido.</p>
                     </div>
                 </div>
             </form>
@@ -62,7 +69,8 @@
             <th:block th:unless="${payments.empty}">
                 <div class="d-flex justify-content-end mb-2">
                     <span class="badge text-bg-light border fs-6 fw-normal">
-                        Total filtrado: <strong th:text="${'$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}">$0.00</strong>
+                        <span th:text="${filter.state.name() == 'VOIDED'} ? 'Total anulado:' : (${filter.state.name() == 'ALL'} ? 'Total cobrado (sin anulados):' : 'Total cobrado:')">Total cobrado:</span>
+                        <strong th:text="${'$' + #numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}">$0.00</strong>
                         <span class="text-secondary"
                               th:text="${payments.totalElements == 1} ? '(1 pago)' : |(${payments.totalElements} pagos)|">(0 pagos)</span>
                     </span>

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <body>
 <!--
   Tabla de pagos reutilizable.
@@ -16,10 +17,11 @@
             <th>Referencia</th>
             <th class="text-end">Monto</th>
             <th class="d-none d-lg-table-cell">Registró</th>
+            <th class="text-end" sec:authorize="hasRole('ADMIN')"></th>
         </tr>
         </thead>
         <tbody>
-        <tr th:each="p : ${payments}">
+        <tr th:each="p : ${payments}" th:classappend="${p.voided} ? 'payment-voided'">
             <td class="text-nowrap" th:text="${#temporals.format(p.paymentDate, 'dd/MM/yyyy')}">01/01/2026</td>
             <td th:if="${showClient}">
                 <a th:href="@{/clients/{id}(id=${p.clientId})}" class="fw-semibold text-decoration-none text-body"
@@ -33,9 +35,20 @@
             </td>
             <td th:text="${p.method.label}">Efectivo</td>
             <td class="font-monospace small" th:text="${p.reference} ?: '—'">TRX-1</td>
-            <td class="text-end text-nowrap fw-semibold"
-                th:text="${'$' + #numbers.formatDecimal(p.amount, 1, 'COMMA', 2, 'POINT')}">$25.00</td>
-            <td class="d-none d-lg-table-cell small text-secondary" th:text="${p.registeredBy}">admin</td>
+            <td class="text-end text-nowrap">
+                <span class="fw-semibold payment-amount"
+                      th:text="${'$' + #numbers.formatDecimal(p.amount, 1, 'COMMA', 2, 'POINT')}">$25.00</span>
+                <div th:if="${p.voided}"><span class="badge text-bg-secondary"><i class="bi bi-x-octagon"></i> Anulado</span></div>
+            </td>
+            <td class="d-none d-lg-table-cell small text-secondary">
+                <span th:text="${p.registeredBy}">admin</span>
+                <div th:if="${p.voided}" class="text-danger-emphasis"
+                     th:text="|Anuló ${p.voidedBy} el ${#temporals.format(p.voidedAt, 'dd/MM/yyyy HH:mm')}: ${p.voidReason}|">Anuló…</div>
+            </td>
+            <td class="text-end" sec:authorize="hasRole('ADMIN')">
+                <a th:unless="${p.voided}" th:href="@{/payments/{id}/void(id=${p.id})}"
+                   class="btn btn-sm btn-outline-danger" title="Anular pago"><i class="bi bi-x-octagon"></i> Anular</a>
+            </td>
         </tr>
         </tbody>
     </table>

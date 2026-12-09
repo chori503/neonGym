@@ -107,6 +107,35 @@ class DatabaseConstraintsTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void voidedPaymentRequiresDateUserAndReason() {
+        long membershipId = insertMembership("2026-01-01", "2026-01-30", false);
+        insertPayment(membershipId, "10.00", "TRX-200");
+
+        // Marcado como anulado sin motivo ni usuario: inconsistente
+        assertThatThrownBy(() -> jdbc.update("UPDATE payments SET voided = TRUE, voided_at = now()"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // Datos de anulación en un pago válido: inconsistente
+        assertThatThrownBy(() -> jdbc.update("UPDATE payments SET void_reason = 'error'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // Anulación completa: válida
+        assertThatCode(() -> jdbc.update("UPDATE payments SET voided = TRUE, voided_at = now(), voided_by = ?, "
+                + "void_reason = 'Monto equivocado'", userId)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void referenceOfVoidedPaymentCanBeReused() {
+        long membershipId = insertMembership("2026-01-01", "2026-01-30", false);
+        insertPayment(membershipId, "10.00", "TRX-300");
+        jdbc.update("UPDATE payments SET voided = TRUE, voided_at = now(), voided_by = ?, void_reason = 'Monto equivocado'",
+                userId);
+
+        assertThatCode(() -> insertPayment(membershipId, "12.00", "trx-300")).doesNotThrowAnyException();
+        // Pero no puede haber dos pagos VÁLIDOS con la misma referencia
+        assertThatThrownBy(() -> insertPayment(membershipId, "1.00", "TRX-300"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     private long insertMembership(String start, String end, boolean cancelled) {
         return jdbc.queryForObject("""
                 INSERT INTO memberships (client_id, plan_id, start_date, end_date, applied_price,

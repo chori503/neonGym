@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'payments')}">
+<head>
+    <title>Anular pago · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <a th:href="@{/clients/{id}(id=${payment.clientId})}" class="small text-decoration-none">
+                <i class="bi bi-arrow-left"></i> <span th:text="${payment.clientName}">Cliente</span></a>
+            <h1 class="h3 mb-0">Anular pago</h1>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-body p-4">
+                    <div class="alert alert-warning small">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        El pago <strong>no se elimina</strong>: queda registrado como anulado, con su motivo, el usuario y la fecha.
+                        Deja de contar para el saldo de la membresía y para los ingresos, y su referencia puede volver a usarse.
+                        <strong>La anulación no se puede deshacer.</strong>
+                    </div>
+                    <form th:action="@{/payments/{id}/void(id=${payment.id})}" th:object="${form}" method="post"
+                          class="needs-validation" novalidate
+                          th:attr="data-confirm=${'¿Anular el pago de $' + #numbers.formatDecimal(payment.amount, 1, 'COMMA', 2, 'POINT') + ' de ' + payment.clientName + '? Esta acción no se puede deshacer.'}">
+                        <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger" role="alert">
+                            <p class="mb-0" th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</p>
+                        </div>
+                        <div class="mb-4">
+                            <label for="reason" class="form-label">Motivo de la anulación <span class="text-danger">*</span></label>
+                            <textarea id="reason" th:field="*{reason}" class="form-control" rows="3" required
+                                      minlength="5" maxlength="255"
+                                      th:classappend="${#fields.hasErrors('reason')} ? 'is-invalid'"
+                                      placeholder="Ej.: monto digitado incorrectamente; se registra de nuevo"></textarea>
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('reason')}" th:errors="*{reason}"></div>
+                            <div class="invalid-feedback" th:unless="${#fields.hasErrors('reason')}">
+                                Indique el motivo (entre 5 y 255 caracteres).</div>
+                        </div>
+                        <button type="submit" class="btn btn-danger"><i class="bi bi-x-octagon"></i> Anular pago</button>
+                        <a th:href="@{/clients/{id}(id=${payment.clientId})}" class="btn btn-outline-secondary">Volver</a>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-body p-4">
+                    <h2 class="h6 mb-3">Pago a anular</h2>
+                    <dl class="row mb-0 small detail-list">
+                        <dt class="col-5">Cliente</dt>
+                        <dd class="col-7" th:text="${payment.clientName}">Cliente</dd>
+                        <dt class="col-5">Membresía</dt>
+                        <dd class="col-7" th:text="|${payment.planName} (${#temporals.format(payment.membershipStart, 'dd/MM/yyyy')} – ${#temporals.format(payment.membershipEnd, 'dd/MM/yyyy')})|">Mensual</dd>
+                        <dt class="col-5">Fecha de pago</dt>
+                        <dd class="col-7" th:text="${#temporals.format(payment.paymentDate, 'dd/MM/yyyy')}">01/01/2026</dd>
+                        <dt class="col-5">Monto</dt>
+                        <dd class="col-7 fw-bold" th:text="${'$' + #numbers.formatDecimal(payment.amount, 1, 'COMMA', 2, 'POINT')}">$25.00</dd>
+                        <dt class="col-5">Método</dt>
+                        <dd class="col-7" th:text="${payment.method.label}">Efectivo</dd>
+                        <dt class="col-5">Referencia</dt>
+                        <dd class="col-7 font-monospace" th:text="${payment.reference} ?: '—'">—</dd>
+                        <dt class="col-5">Registrado por</dt>
+                        <dd class="col-7" th:text="${payment.registeredBy}">admin</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

@@ -31,6 +31,8 @@ public class SecurityConfig {
                 .requestMatchers("/plans/**").hasRole("ADMIN")
                 // Cancelar una membresía (corrección administrativa) es exclusivo de ADMIN
                 .requestMatchers(HttpMethod.POST, "/memberships/*/cancel").hasRole("ADMIN")
+                // Anular un pago es exclusivo de ADMIN (formulario y acción)
+                .requestMatchers("/payments/*/void").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login")

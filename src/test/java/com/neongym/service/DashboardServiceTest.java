@@ -64,6 +64,8 @@ class DashboardServiceTest {
         data.payment(expired, "25.00", lastMonth, PaymentMethod.CASH, null);
         data.payment(active, "25.00", today, PaymentMethod.CARD, "V-100");
         data.payment(expiring, "10.00", today, PaymentMethod.CASH, null);
+        // Un pago anulado no cuenta como ingreso ni reduce el saldo, ni aparece en "últimos pagos"
+        data.voidedPayment(expiring, "15.00", today, PaymentMethod.CARD, "V-NULO");
 
         DashboardSummary s = dashboard.summary();
 

@@ -45,7 +45,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     @Query(value = """
             SELECT m FROM Membership m JOIN FETCH m.client c JOIN FETCH m.plan
             WHERE m.cancelled = false
-              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m)
+              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m AND p.voided = false)
               AND (LOWER(c.firstName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(c.lastName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(CONCAT(c.firstName, ' ', c.lastName)) LIKE :pattern ESCAPE '\\'
@@ -54,7 +54,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
             countQuery = """
             SELECT COUNT(m) FROM Membership m JOIN m.client c
             WHERE m.cancelled = false
-              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m)
+              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m AND p.voided = false)
               AND (LOWER(c.firstName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(c.lastName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(CONCAT(c.firstName, ' ', c.lastName)) LIKE :pattern ESCAPE '\\'

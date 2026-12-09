@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado:** las 8 etapas del plan están completas. Validación del 09/12/2026 (obtenida al ejecutar, no estimada): **157/157 pruebas superadas (100 %)**, **96.3 % de cobertura de líneas**, las 12 operaciones principales con **p95 < 75 ms** y **arranque en 8.0 s**. Detalle en **[docs/metricas.md](docs/metricas.md)**.
+> **Estado:** las 8 etapas del plan están completas. Validación del 09/12/2026 (obtenida al ejecutar, no estimada): **157/157 pruebas superadas (100 %)**, **96.3 % de cobertura de líneas**, las 12 operaciones principales con **p95 < 75 ms** y **arranque en 8.0 s**. Detalle en **[docs/metricas.md](docs/metricas.md)**. Después se agregó la anulación de pagos (166/166 pruebas superadas en `mvnw verify`; ver docs/metricas.md, sección 2.6).
 
 **Contenido:** [Tecnologías](#tecnologías) · [Arquitectura](#arquitectura) · [Requisitos](#requisitos-previos) · [Configuración](#configuración-del-entorno) · [PostgreSQL](#iniciar-y-detener-postgresql) · [Flyway](#migraciones-flyway) · [Iniciar la aplicación](#iniciar-la-aplicación) · [Funcionalidades](#funcionalidades-implementadas) · [Pruebas](#pruebas) · [Métricas](#métricas-de-validación) · [Decisiones técnicas](#decisiones-técnicas) · [Problemas encontrados](#problemas-encontrados-durante-el-desarrollo) · [Limitaciones](#limitaciones-conocidas)
 
@@ -116,6 +116,7 @@ El esquema se administra **exclusivamente** con Flyway (`src/main/resources/db/m
 | V4 | Tabla `memberships` (restricción que impide membresías traslapadas por cliente) |
 | V5 | Tabla `payments` (monto > 0, referencia única) |
 | V6 | Usuario administrador inicial (ver credenciales de prueba) |
+| V7 | Anulación de pagos (fecha, usuario y motivo; referencia única solo entre pagos válidos) |
 | V100 *(opcional, `db/demo`)* | Datos **ficticios** de demostración; solo con el perfil `demo` |
 
 ## Iniciar la aplicación
@@ -231,10 +232,19 @@ Además lista las 5 membresías que vencen antes (con acceso directo a **Renovar
 - Historial con filtros por **cliente**, **rango de fechas** y **método**, paginación y **total de los pagos filtrados**. Los filtros inválidos (fechas mal escritas, rango invertido) muestran un mensaje en lugar de un error.
 - Los pagos registrados no se editan ni se eliminan (se confirma antes de registrar).
 
+#### Anulación de pagos
+
+- Solo **ADMIN** puede anular un pago, desde la tabla de pagos (historial o ficha del cliente), indicando un **motivo obligatorio** (5 a 255 caracteres) y confirmando.
+- El pago **no se borra**: queda marcado como anulado con la fecha, el usuario y el motivo, y se muestra tachado con esos datos.
+- Un pago anulado **no cuenta** para el saldo, el estado de pago de la membresía, los totales ni los ingresos del dashboard.
+- Su **referencia puede volver a usarse** (p. ej. para registrar de nuevo, con el monto correcto, una transferencia digitada mal); el índice único de PostgreSQL aplica solo a pagos válidos.
+- Si se anulan todos los pagos de una membresía, esta vuelve a poder cancelarse.
+- El historial de pagos tiene un filtro de **estado**: Válidos (por defecto), Anulados o Todos.
+
 | Sección | ADMIN | EMPLOYEE |
 |---|---|---|
 | Dashboard, clientes, membresías (asignar y consultar), pagos | ✔ | ✔ |
-| Cancelar membresías | ✔ | ✘ (403) |
+| Cancelar membresías, anular pagos | ✔ | ✘ (403) |
 | Planes | ✔ (gestiona) | solo consulta |
 | Usuarios | ✔ | ✘ (403) |
 
@@ -270,6 +280,7 @@ mvnw.cmd verify
 | `DashboardControllerTest` | Integración | Estados vacíos e indicadores con formato de moneda |
 | `DemoDataMigrationTest` | Integración (BD propia, perfil `demo`) | La migración de demostración genera todos los estados, respeta las reglas (DUI válido, sin sobrepagos, correos de ejemplo) |
 | `PaymentControllerTest` | Integración | Registro parcial y total, estado de pago, montos/fechas inválidos, referencias, filtros y totales, filtros inválidos, membresías con saldo |
+| `PaymentServiceTest` / `PaymentControllerTest` (anulación) | Unitaria / Integración | Anulación con motivo, sin repetir, solo ADMIN; saldo restaurado; referencia reutilizable; filtros por estado; cancelación tras anular |
 | `GlobalExceptionHandlerTest` | Unitaria | Redirección segura tras un error (solo la ruta del `Referer`, nunca otro host) y mensaje genérico ante violaciones de integridad |
 
 Además, fuera de la ejecución normal:
@@ -310,7 +321,8 @@ La estrategia completa, los resultados de la ejecución reportada y la matriz de
 - **Filtros por estado en SQL** (Specifications de Spring Data JPA, incluidas en Spring Data, sin dependencias adicionales) que reproducen las reglas del calculador, para paginar en la base de datos.
 - **Datos de demostración separados de las migraciones obligatorias** (`db/demo`, perfil `demo`): una instalación normal arranca sin datos ficticios, y la demostración no requiere scripts manuales.
 - **"Membresías vencidas" cuenta todas las membresías vencidas** (también las de clientes que ya renovaron), tal como lo pide el enunciado; el listado filtrado permite revisarlas.
-- **Pagos inmutables:** no se editan ni eliminan para conservar la trazabilidad de lo cobrado; por eso se pide confirmación al registrar. Como consecuencia, una membresía con pagos no puede cancelarse (requeriría un proceso de reembolso, fuera del alcance).
+- **Pagos inmutables, con anulación auditada:** los pagos no se editan ni eliminan para conservar la trazabilidad de lo cobrado. Un pago erróneo se **anula** (solo ADMIN, con motivo, usuario y fecha) y deja de contar; así se corrigen errores sin perder el historial. Una membresía con pagos válidos no puede cancelarse (requeriría un proceso de reembolso, fuera del alcance).
+- **Restricción `CHECK` de consistencia de la anulación** en PostgreSQL: un pago o es válido sin datos de anulación, o está anulado con fecha, usuario y motivo.
 - **Bloqueo pesimista** de la membresía al registrar un pago, porque la regla "la suma de pagos no supera el precio" no puede expresarse como restricción `CHECK` de una sola fila.
 - **Suma de pagos por membresía en una sola consulta agrupada** para los listados (evita una consulta por fila).
 - **Aislamiento de las pruebas:** las pruebas de integración usan `@Transactional` y se revierten al terminar; la única que confirma datos (`DatabaseConstraintsTest`) limpia sus tablas al finalizar.
@@ -341,7 +353,7 @@ La estrategia completa, los resultados de la ejecución reportada y la matriz de
 
 ## Limitaciones conocidas
 
-- **Los pagos no se pueden anular ni corregir** desde la aplicación (decisión de trazabilidad); un pago registrado por error requiere intervención directa en la base de datos. Una mejora posible es una función "anular pago" para ADMIN con motivo y registro de quién la realizó.
+- **Una anulación de pago no se puede deshacer**; si se anula por error, el pago debe registrarse de nuevo.
 - **No hay pruebas automatizadas de concurrencia ni de carga**; la protección ante operaciones simultáneas se basa en el bloqueo de la membresía y en las restricciones de PostgreSQL.
 - **La interfaz se revisó manualmente** en el navegador; no hay pruebas automatizadas de interfaz.
 - **"Membresías vencidas"** en el dashboard cuenta todas las membresías vencidas, incluidas las de clientes que ya renovaron.

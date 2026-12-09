@@ -18,7 +18,8 @@ import java.time.OffsetDateTime;
 
 /**
  * Pago registrado de una membresía. El cliente se obtiene a través de la membresía.
- * Los pagos no se editan: quedan como registro de lo cobrado.
+ * Los pagos no se editan ni se eliminan: un pago erróneo se anula (queda registrado quién,
+ * cuándo y por qué) y deja de contar para el saldo y los ingresos.
  */
 @Entity
 @Table(name = "payments")
@@ -55,6 +56,19 @@ public class Payment {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    @Column(nullable = false)
+    private boolean voided = false;
+
+    @Column(name = "voided_at")
+    private OffsetDateTime voidedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "voided_by")
+    private UserAccount voidedBy;
+
+    @Column(name = "void_reason", length = 255)
+    private String voidReason;
+
     protected Payment() {
         // requerido por JPA
     }
@@ -73,6 +87,14 @@ public class Payment {
     @PrePersist
     void onCreate() {
         createdAt = OffsetDateTime.now();
+    }
+
+    /** Marca el pago como anulado. El motivo es obligatorio. */
+    public void voidPayment(UserAccount by, String reason) {
+        this.voided = true;
+        this.voidedAt = OffsetDateTime.now();
+        this.voidedBy = by;
+        this.voidReason = reason;
     }
 
     public Long getId() {
@@ -109,5 +131,21 @@ public class Payment {
 
     public OffsetDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public boolean isVoided() {
+        return voided;
+    }
+
+    public OffsetDateTime getVoidedAt() {
+        return voidedAt;
+    }
+
+    public UserAccount getVoidedBy() {
+        return voidedBy;
+    }
+
+    public String getVoidReason() {
+        return voidReason;
     }
 }

@@ -7,6 +7,23 @@ import org.springframework.format.annotation.DateTimeFormat;
 /** Filtros del historial de pagos (todos opcionales). */
 public class PaymentFilter {
 
+    /** Qué pagos mostrar según su anulación. Por defecto, solo los válidos. */
+    public enum State {
+        VALID("Válidos"),
+        VOIDED("Anulados"),
+        ALL("Todos");
+
+        private final String label;
+
+        State(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
     private String q = "";
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
@@ -17,12 +34,14 @@ public class PaymentFilter {
 
     private PaymentMethod method;
 
+    private State state = State.VALID;
+
     public boolean isInvertedRange() {
         return from != null && to != null && from.isAfter(to);
     }
 
     public boolean isEmpty() {
-        return (q == null || q.isBlank()) && from == null && to == null && method == null;
+        return (q == null || q.isBlank()) && from == null && to == null && method == null && state == State.VALID;
     }
 
     public String getQ() {
@@ -55,5 +74,13 @@ public class PaymentFilter {
 
     public void setMethod(PaymentMethod method) {
         this.method = method;
+    }
+
+    public State getState() {
+        return state;
+    }
+
+    public void setState(State state) {
+        this.state = state == null ? State.VALID : state;
     }
 }

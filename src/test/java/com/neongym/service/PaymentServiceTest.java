@@ -132,11 +132,42 @@ class PaymentServiceTest {
 
     @Test
     void rejectsDuplicateReferenceAfterNormalizing() {
-        when(repository.existsByReferenceIgnoreCase("TRX 001")).thenReturn(true);
+        when(repository.existsByReferenceIgnoreCaseAndVoidedFalse("TRX 001")).thenReturn(true);
 
         assertThatThrownBy(() -> service.register(form("5", TODAY, PaymentMethod.TRANSFER, " trx   001 "), "empleado"))
                 .isInstanceOf(DuplicateResourceException.class)
                 .extracting("field").isEqualTo("reference");
+    }
+
+    @Test
+    void voidingRecordsWhoWhenAndWhy() {
+        Payment payment = new Payment(membership, new BigDecimal("10.00"), TODAY, PaymentMethod.CASH, null, null,
+                new UserAccount("empleado", "x", "Empleado", Role.EMPLOYEE));
+        when(repository.findById(9L)).thenReturn(Optional.of(payment));
+        when(users.findByUsername("admin")).thenReturn(Optional.of(new UserAccount("admin", "x", "Admin", Role.ADMIN)));
+
+        PaymentView view = service.voidPayment(9L, "  Monto digitado mal  ", "admin");
+
+        assertThat(payment.isVoided()).isTrue();
+        assertThat(payment.getVoidedAt()).isNotNull();
+        assertThat(payment.getVoidReason()).isEqualTo("Monto digitado mal");
+        assertThat(view.voidedBy()).isEqualTo("admin");
+    }
+
+    @Test
+    void cannotVoidTwiceOrWithoutReason() {
+        Payment payment = new Payment(membership, new BigDecimal("10.00"), TODAY, PaymentMethod.CASH, null, null, null);
+        when(repository.findById(9L)).thenReturn(Optional.of(payment));
+
+        assertThatThrownBy(() -> service.voidPayment(9L, "   ", "admin"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("motivo");
+        assertThatThrownBy(() -> service.voidPayment(9L, "abc", "admin"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("mínimo 5");
+        assertThat(payment.isVoided()).isFalse();
+
+        payment.voidPayment(new UserAccount("admin", "x", "Admin", Role.ADMIN), "Primera anulación");
+        assertThatThrownBy(() -> service.voidPayment(9L, "Segunda anulación", "admin"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("ya está anulado");
     }
 
     @Test

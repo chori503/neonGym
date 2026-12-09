@@ -194,6 +194,95 @@ class PaymentControllerTest {
     }
 
     @Test
+    void adminVoidsPaymentAndBalanceIsRestored() throws Exception {
+        var payment = data.payment(membership, "25.00", today, PaymentMethod.TRANSFER, "T-500");
+
+        mvc.perform(get("/payments/{id}/void", payment.getId()).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("payments/void"))
+                .andExpect(content().string(containsString("no se elimina")));
+
+        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
+                        .param("reason", "Monto digitado incorrectamente"))
+                .andExpect(redirectedUrl("/clients/" + client.getId()))
+                .andExpect(flash().attribute("successMessage", containsString("anulado")));
+
+        assertThat(payment.isVoided()).isTrue();
+        assertThat(payment.getVoidedBy().getUsername()).isEqualTo("admin");
+        assertThat(payments.sumByMembership(membership.getId())).isEqualByComparingTo("0");
+
+        // El saldo vuelve a estar disponible y la referencia puede reutilizarse
+        mvc.perform(pay("20.00", today, "TRANSFER", "t-500")).andExpect(redirectedUrl("/clients/" + client.getId()));
+        mvc.perform(get("/clients/{id}", client.getId()))
+                .andExpect(content().string(containsString("Pago parcial")))
+                .andExpect(content().string(containsString("$20.00 de $25.00")))
+                .andExpect(content().string(containsString("Monto digitado incorrectamente")));
+    }
+
+    @Test
+    void voidRequiresReasonAndCannotRepeat() throws Exception {
+        var payment = data.payment(membership, "10.00", today, PaymentMethod.CASH, null);
+
+        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
+                        .param("reason", "  "))
+                .andExpect(view().name("payments/void"))
+                .andExpect(model().attributeHasFieldErrors("form", "reason"));
+        assertThat(payment.isVoided()).isFalse();
+
+        payment.voidPayment(data.admin(), "Anulado antes");
+        mvc.perform(get("/payments/{id}/void", payment.getId()).with(user("admin").roles("ADMIN")))
+                .andExpect(redirectedUrl("/clients/" + client.getId()))
+                .andExpect(flash().attribute("errorMessage", containsString("ya está anulado")));
+        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
+                        .param("reason", "Otra vez"))
+                .andExpect(content().string(containsString("ya está anulado")));
+        mvc.perform(get("/payments/{id}/void", 999_999).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void employeeCannotVoidPayments() throws Exception {
+        var payment = data.payment(membership, "10.00", today, PaymentMethod.CASH, null);
+
+        mvc.perform(get("/payments/{id}/void", payment.getId())).andExpect(status().isForbidden());
+        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).param("reason", "Intento de empleado"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/clients/{id}", client.getId()))
+                .andExpect(content().string(not(containsString("/payments/" + payment.getId() + "/void"))));
+        assertThat(payment.isVoided()).isFalse();
+    }
+
+    @Test
+    void historyExcludesVoidedByDefaultAndCanShowThem() throws Exception {
+        data.payment(membership, "10.00", today, PaymentMethod.CASH, null);
+        data.voidedPayment(membership, "15.00", today, PaymentMethod.CARD, "V-ANULADO");
+
+        mvc.perform(get("/payments"))
+                .andExpect(content().string(containsString("Total cobrado:")))
+                .andExpect(content().string(containsString("$10.00")))
+                .andExpect(content().string(containsString("(1 pago)")))
+                .andExpect(content().string(not(containsString("V-ANULADO"))));
+        mvc.perform(get("/payments").param("state", "VOIDED"))
+                .andExpect(content().string(containsString("Total anulado:")))
+                .andExpect(content().string(containsString("V-ANULADO")))
+                .andExpect(content().string(containsString("Registrado por error (prueba)")));
+        mvc.perform(get("/payments").param("state", "ALL"))
+                .andExpect(content().string(containsString("Total cobrado (sin anulados):")))
+                .andExpect(content().string(containsString("(2 pagos)")))
+                .andExpect(content().string(containsString("V-ANULADO")));
+    }
+
+    @Test
+    void membershipWhosePaymentsWereAllVoidedCanBeCancelled() throws Exception {
+        data.voidedPayment(membership, "25.00", today, PaymentMethod.CASH, null);
+
+        mvc.perform(post("/memberships/{id}/cancel", membership.getId()).with(csrf())
+                        .with(user("admin").roles("ADMIN")))
+                .andExpect(redirectedUrl("/clients/" + client.getId()));
+        assertThat(membership.isCancelled()).isTrue();
+    }
+
+    @Test
     void missingMembershipReturnsNotFound() throws Exception {
         mvc.perform(get("/payments/new").param("membershipId", "999999")).andExpect(status().isNotFound());
     }

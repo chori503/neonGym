@@ -5,6 +5,7 @@ import com.neongym.dto.MembershipView;
 import com.neongym.dto.PaymentFilter;
 import com.neongym.dto.PaymentForm;
 import com.neongym.dto.PaymentView;
+import com.neongym.dto.VoidPaymentForm;
 import com.neongym.entity.PaymentMethod;
 import com.neongym.exception.BusinessException;
 import com.neongym.exception.InvalidFieldException;
@@ -24,12 +25,13 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-/** Registro y consulta de pagos (ADMIN y EMPLOYEE). */
+/** Registro y consulta de pagos (ADMIN y EMPLOYEE). Anulación solo ADMIN (ver SecurityConfig). */
 @Controller
 @RequestMapping("/payments")
 public class PaymentController {
@@ -52,6 +54,11 @@ public class PaymentController {
         return PaymentMethod.values();
     }
 
+    @ModelAttribute("states")
+    public PaymentFilter.State[] states() {
+        return PaymentFilter.State.values();
+    }
+
     @GetMapping
     public String list(@ModelAttribute("filter") PaymentFilter filter, BindingResult result,
                        @RequestParam(defaultValue = "0") int page, Model model) {
@@ -63,6 +70,7 @@ public class PaymentController {
         params.put("from", filter.getFrom() == null ? null : filter.getFrom().toString());
         params.put("to", filter.getTo() == null ? null : filter.getTo().toString());
         params.put("method", filter.getMethod() == null ? null : filter.getMethod().name());
+        params.put("state", filter.getState() == PaymentFilter.State.VALID ? null : filter.getState().name());
         model.addAttribute("pageBaseUrl", PageLinks.baseUrl("/payments", params));
 
         if (result.hasErrors()) {
@@ -128,6 +136,36 @@ public class PaymentController {
             result.reject("business", ex.getMessage());
             return prepareForm(membership, model);
         }
+    }
+
+    @GetMapping("/{id}/void")
+    public String voidForm(@PathVariable Long id, Model model, RedirectAttributes redirect) {
+        PaymentView payment = paymentService.findById(id);
+        if (payment.voided()) {
+            redirect.addFlashAttribute("errorMessage", "El pago ya está anulado");
+            return "redirect:/clients/" + payment.clientId();
+        }
+        model.addAttribute("payment", payment);
+        model.addAttribute("form", new VoidPaymentForm());
+        return "payments/void";
+    }
+
+    @PostMapping("/{id}/void")
+    public String voidPayment(@PathVariable Long id, @Valid @ModelAttribute("form") VoidPaymentForm form,
+                              BindingResult result, Model model, Principal principal,
+                              RedirectAttributes redirect) {
+        if (!result.hasErrors()) {
+            try {
+                PaymentView voided = paymentService.voidPayment(id, form.getReason(), principal.getName());
+                redirect.addFlashAttribute("successMessage", "Pago de $" + voided.amount().toPlainString()
+                        + " de " + voided.clientName() + " anulado. Ya no cuenta para el saldo ni los ingresos");
+                return "redirect:/clients/" + voided.clientId();
+            } catch (BusinessException ex) {
+                result.reject("business", ex.getMessage());
+            }
+        }
+        model.addAttribute("payment", paymentService.findById(id));
+        return "payments/void";
     }
 
     private String prepareForm(MembershipView membership, Model model) {

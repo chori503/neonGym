@@ -74,6 +74,14 @@ public class TestFixtures {
         return payments.save(new Payment(membership, new BigDecimal(amount), date, method, reference, null, admin()));
     }
 
+    /** Pago ya anulado por el administrador. */
+    public Payment voidedPayment(Membership membership, String amount, LocalDate date, PaymentMethod method,
+                                 String reference) {
+        Payment p = payment(membership, amount, date, method, reference);
+        p.voidPayment(admin(), "Registrado por error (prueba)");
+        return p;
+    }
+
     public UserAccount admin() {
         return users.findByUsername("admin").orElseThrow();
     }
