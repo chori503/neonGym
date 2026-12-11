@@ -63,7 +63,7 @@
                 <div class="card-body">
                     <div class="stat-label"><span class="stat-icon stat-icon-neutral"><i class="bi bi-cash-stack"></i></span> Ingresos registrados</div>
                     <div class="stat-value" th:text="${'$' + #numbers.formatDecimal(s.totalIncome, 1, 'COMMA', 2, 'POINT')}">$0.00</div>
-                    <div class="stat-sub" th:text="${'Este mes: $' + #numbers.formatDecimal(s.monthIncome, 1, 'COMMA', 2, 'POINT')}">Este mes: $0.00</div>
+                    <div class="stat-sub" th:text="${'Este mes: $' + #numbers.formatDecimal(s.monthIncome, 1, 'COMMA', 2, 'POINT') + ' · Incluye $' + #numbers.formatDecimal(s.enrollmentIncome, 1, 'COMMA', 2, 'POINT') + ' de matrículas'}">Este mes: $0.00</div>
                 </div>
             </a>
         </div>
@@ -72,7 +72,7 @@
                 <div class="card-body">
                     <div class="stat-label"><span class="stat-icon stat-icon-neutral"><i class="bi bi-hourglass-split"></i></span> Saldo pendiente por cobrar</div>
                     <div class="stat-value" th:text="${'$' + #numbers.formatDecimal(s.pendingBalance, 1, 'COMMA', 2, 'POINT')}">$0.00</div>
-                    <div class="stat-sub">Membresías no canceladas con pagos incompletos</div>
+                    <div class="stat-sub">Membresías no canceladas pendientes de pago</div>
                 </div>
             </a>
         </div>

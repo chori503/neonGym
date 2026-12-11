@@ -129,7 +129,8 @@ Otras condiciones de la medición:
 Después de la medición del 09/12/2026 se agregaron:
 
 - la **anulación de pagos** (migración V7 y 9 pruebas): `mvnw verify` → 166/166;
-- la **validación estricta de formularios** (migración V8 con tipo de documento y formatos, filtros de entrada en el navegador y `FormValidationTest` con 98 casos, más pruebas de restricciones en PostgreSQL): `mvnw verify` → **277 pruebas, 277 superadas, 0 fallidas**.
+- la **validación estricta de formularios** (migración V8 con tipo de documento y formatos, filtros de entrada en el navegador y `FormValidationTest` con 98 casos, más pruebas de restricciones en PostgreSQL): `mvnw verify` → 277/277;
+- el **modelo de pago único con matrícula** (migración V9, pantalla Configuración, `SettingsControllerTest` y pruebas de pagos reescritas): `mvnw verify` → **287 pruebas, 287 superadas, 0 fallidas**.
 
 No se repitió todavía `medir-metricas.cmd`, por lo que la cobertura y los tiempos de este documento corresponden al código anterior a esos cambios. Para actualizarlos basta con volver a ejecutar el script.
 
@@ -140,9 +141,10 @@ Que todas las pruebas pasen solo es significativo si las pruebas detectan errore
 | Defecto introducido | Prueba que lo detectó |
 |---|---|
 | Filtro SQL de "Activa" con `>=` en lugar de `>` (una membresía que vence en 5 días aparecía como activa) | `MembershipControllerTest.filtersListByComputedStatus` |
-| Regla de sobrepago relajada ($1.00 de tolerancia) | `PaymentServiceTest.rejectsAmountAboveBalance` y `PaymentControllerTest.rejectsOverpaymentAndFullyPaidMembership` |
+| Regla de sobrepago relajada ($1.00 de tolerancia) — *modelo anterior de abonos, reemplazado el 11/12/2026* | Las pruebas de sobrepago de ese modelo (ya retiradas junto con la regla) |
 | Sin la corrección de zona horaria (fechas leídas en UTC) | `TimestampTimezoneTest` |
-| Pagos anulados contados en el saldo de la membresía (sin `p.voided = false`) | `PaymentControllerTest.adminVoidsPaymentAndBalanceIsRestored` y `membershipWhosePaymentsWereAllVoidedCanBeCancelled` |
+| Matrícula cobrada en todos los pagos (sin verificar si el cliente ya la pagó) | `PaymentControllerTest.laterMembershipsChargeOnlyTheirPrice` y `PaymentServiceTest.laterPaymentsDoNotChargeEnrollmentAgain` |
+| Pagos anulados contados en el saldo de la membresía (sin `p.voided = false`) — *realizada con el modelo anterior* | Las pruebas de anulación de ese momento; hoy la cubren `PaymentControllerTest.voidingThePaymentAlsoVoidsItsEnrollmentAndAllowsPayingAgain` y `membershipWhosePaymentWasVoidedCanBeCancelled` |
 
 Durante la revisión también se encontraron y corrigieron dos aserciones que siempre se cumplían (ver "Problemas encontrados" en el README).
 
@@ -163,10 +165,12 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 | Membresía sin plan o fecha, fecha inexistente (30/02), fuera del rango permitido | Rechazada con mensaje | `MembershipControllerTest.rejectsMissingDataAndInvalidDates` |
 | Membresía que se traslapa con otra del mismo cliente | Rechazada, indicando las fechas en conflicto | `MembershipControllerTest.rejectsOverlappingMembership`, `MembershipServiceTest` |
 | Cliente o plan inactivo | No se puede asignar | `MembershipControllerTest.inactiveClientsAndPlansCannotBeAssigned` |
-| Pago de 0, negativo, con 3 decimales o con texto; fecha futura | Rechazado | `PaymentControllerTest.rejectsInvalidAmountsAndDates` |
-| Pago mayor que el saldo; pago en membresía ya pagada o cancelada | Rechazado | `PaymentControllerTest`, `PaymentServiceTest` |
-| Tarjeta o transferencia sin referencia; referencia repetida | Error en el campo referencia | `PaymentControllerTest.referenceIsRequiredForCardAndMustBeUnique` |
-| Anulación sin motivo, con motivo de menos de 5 caracteres o de un pago ya anulado | Rechazada | `PaymentControllerTest.voidRequiresReasonAndCannotRepeat`, `PaymentServiceTest.cannotVoidTwiceOrWithoutReason` |
+| Pago sin fecha o sin método, con fecha futura o de más de 30 días atrás (el monto no se escribe: lo calcula el sistema) | Rechazado | `PaymentControllerTest.rejectsMissingDataAndInvalidDates` |
+| Segundo pago de una membresía ya pagada; pago de membresía cancelada o sin costo | Rechazado | `PaymentControllerTest.membershipCannotBePaidTwice`, `PaymentServiceTest` |
+| Segunda matrícula para el mismo cliente; pago con un cliente distinto al de la membresía (directamente en PostgreSQL) | La base de datos lo rechaza | `DatabaseConstraintsTest.onlyOneValidEnrollmentPerClientAndItMayShareTheReference`, `paymentClientMustBeTheMembershipClient` |
+| Matrícula negativa, con 3 decimales, mayor a $9,999.99 o no numérica | Rechazada | `SettingsControllerTest.rejectsInvalidFees` |
+| Tarjeta o transferencia sin referencia; referencia repetida | Error en el campo referencia | `PaymentControllerTest.referenceIsRequiredForCardAndUniqueAmongMembershipPayments` |
+| Anulación sin motivo, con motivo de menos de 5 caracteres o de un pago ya anulado | Rechazada | `PaymentControllerTest.voidRequiresReasonAndOnlyAdmin`, `PaymentServiceTest.enrollmentCannotBeVoidedDirectlyNorTwiceNorWithoutReason` |
 | Pago marcado como anulado sin fecha, usuario o motivo (directamente en PostgreSQL) | La base de datos lo rechaza | `DatabaseConstraintsTest.voidedPaymentRequiresDateUserAndReason` |
 | Restricciones directamente en PostgreSQL (duplicados, traslapes, montos, fechas invertidas) | La base de datos rechaza el registro | `DatabaseConstraintsTest` |
 
@@ -180,8 +184,8 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 | Búsqueda de clientes sin coincidencias, incluso con comodines SQL (`%`) | `ClientControllerTest.searchWithoutResultsShowsFriendlyMessage` |
 | Búsqueda de usuarios sin coincidencias | `UserControllerTest.listShowsUsersAndSearchWithoutResults` |
 | Membresías sin coincidencias | `MembershipControllerTest.filtersListByComputedStatus` |
-| Pagos fuera del rango de fechas | `PaymentControllerTest.historyFiltersByClientDateRangeAndMethodWithTotal` |
-| Ninguna membresía con saldo pendiente | `PaymentControllerTest.pickerListsOnlyMembershipsWithPendingBalance` |
+| Pagos fuera del rango de fechas | `PaymentControllerTest.historyFiltersByClientDateMethodAndConceptWithTotal` |
+| Ninguna membresía pendiente de pago | `PaymentControllerTest.pickerListsOnlyUnpaidMemberships` |
 | Lista de planes vacía; filtro de estado sin planes | `PlanControllerTest.emptyListAndMissingPlan`, `adminUpdatesAndTogglesPlan` |
 | Dashboard con la base vacía (todos los indicadores en 0 y mensajes de lista vacía) | `DashboardServiceTest.emptyDatabaseShowsZeros`, `DashboardControllerTest.showsEmptyStatesWithoutData` |
 
@@ -191,13 +195,13 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 |---|---|---|
 | Registro inexistente (cliente, usuario, plan, membresía) | Página 404 propia, sin detalles técnicos | `ClientControllerTest.nonExistentClientShowsNotFound`, `UserControllerTest.editingNonExistentUserShowsNotFoundPage`, `PlanControllerTest.emptyListAndMissingPlan`, `MembershipControllerTest.notFoundCases`, `PaymentControllerTest.missingMembershipReturnsNotFound` |
 | Acceso sin iniciar sesión | Redirección al login | `SecurityAccessTest.anonymousUserIsRedirectedToLogin` |
-| EMPLOYEE en gestión de usuarios, edición de planes, cancelación de membresías o anulación de pagos | 403 y sin cambios en los datos | `SecurityAccessTest.employeeCannotAccessUserManagement`, `PlanControllerTest.employeeCanOnlyViewPlans`, `MembershipControllerTest.employeeCannotCancel`, `PaymentControllerTest.employeeCannotVoidPayments` |
+| EMPLOYEE en gestión de usuarios, edición de planes, cancelación de membresías o anulación de pagos | 403 y sin cambios en los datos | `SecurityAccessTest.employeeCannotAccessUserManagement`, `PlanControllerTest.employeeCanOnlyViewPlans`, `MembershipControllerTest.employeeCannotCancel`, `PaymentControllerTest.voidRequiresReasonAndOnlyAdmin`, `SettingsControllerTest.employeeCannotAccessSettings` |
 | Formulario sin token CSRF | 403 | `SecurityAccessTest.postWithoutCsrfTokenIsRejected` |
 | Credenciales incorrectas, usuario inexistente o desactivado | Mismo mensaje genérico (no revela cuál falló) | `SecurityAccessTest` |
 | Filtros con fechas mal escritas, rango invertido o método inexistente | Mensaje en la página, no error 400 | `PaymentControllerTest.invalidFiltersShowMessagesInsteadOfErrors` |
 | Redirección tras un error con un encabezado `Referer` de otro sitio, mal formado o ausente | Solo se usa la ruta propia; nunca se redirige a otro host | `GlobalExceptionHandlerTest` |
 | Violación de una restricción de la base de datos (p. ej. dos registros simultáneos) | Mensaje genérico, sin detalles internos de PostgreSQL | `GlobalExceptionHandlerTest.integrityViolationRedirectsBackWithGenericMessage` |
-| Acción no permitida por una regla (desactivarse a sí mismo, cancelar con pagos o vencida) | Regreso a la página con un mensaje | `UserControllerTest.adminCannotDeactivateThemselves`, `PaymentControllerTest.cancelledMembershipCannotReceivePaymentsAndPaidMembershipCannotBeCancelled`, `MembershipControllerTest.cannotCancelExpiredMembership` |
+| Acción no permitida por una regla (desactivarse a sí mismo, cancelar con pagos o vencida) | Regreso a la página con un mensaje | `UserControllerTest.adminCannotDeactivateThemselves`, `PaymentControllerTest.cancelledMembershipCannotBePaidAndPaidMembershipCannotBeCancelled`, `MembershipControllerTest.cannotCancelExpiredMembership` |
 
 ### 4.4 Situaciones límite
 
@@ -207,8 +211,9 @@ Cada fila está cubierta por pruebas automatizadas, todas superadas en la ejecuc
 | Fecha de fin inclusiva al cruzar febrero, en año bisiesto, al cambiar de año y en planes de 1 y 365 días | `MembershipStatusCalculatorTest.endDateIsInclusive` |
 | Fecha de inicio exactamente en los límites permitidos (30 días atrás / 90 adelante) | `MembershipServiceTest.rejectsStartDateOutsideAllowedRange` |
 | Renovación consecutiva (el día siguiente al vencimiento sí se permite) | `MembershipControllerTest.allowsConsecutiveRenewal` |
-| Pago por el saldo exacto (se permite) y por un centavo más (se rechaza) | `PaymentServiceTest.acceptsExactRemainingBalance`, `rejectsAmountAboveBalance` |
-| Reutilizar la referencia de un pago anulado (se permite) y repetirla entre dos pagos válidos (se rechaza) | `DatabaseConstraintsTest.referenceOfVoidedPaymentCanBeReused`, `PaymentControllerTest.adminVoidsPaymentAndBalanceIsRestored` |
+| Primer pago del cliente (cobra membresía + matrícula) frente a pagos posteriores (solo membresía); matrícula en $0.00 (no se cobra) | `PaymentServiceTest.firstPaymentChargesFullPriceAndEnrollment`, `laterPaymentsDoNotChargeEnrollmentAgain`, `zeroEnrollmentFeeIsNotCharged` |
+| Membresía con un pago parcial del modelo anterior (debe anularse antes de cobrar el precio completo) | `PaymentControllerTest.legacyPartialPaymentMustBeVoidedBeforePayingInFull` |
+| Reutilizar la referencia de un pago anulado (se permite) y repetirla entre dos pagos válidos (se rechaza) | `DatabaseConstraintsTest.referenceOfVoidedPaymentCanBeReused`, `PaymentControllerTest.voidingThePaymentAlsoVoidsItsEnrollmentAndAllowsPayingAgain` |
 | Pagos anulados excluidos de ingresos, saldo pendiente y últimos pagos del dashboard | `DashboardServiceTest.computesEveryIndicatorFromTheDatabase`, `PaymentControllerTest.historyExcludesVoidedByDefaultAndCanShowThem` |
 | Último administrador activo (no se puede desactivar ni degradar) | `UserServiceTest` |
 | Paginación con página negativa o fuera de rango | `ClientControllerTest.paginatesTenClientsPerPage` |

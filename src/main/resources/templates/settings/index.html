@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/base :: layout(~{::title}, ~{::main}, 'settings')}">
+<head>
+    <title>Configuración · Neon Gym</title>
+</head>
+<body>
+<main>
+    <div class="page-header">
+        <div>
+            <h1 class="h3 mb-0">Configuración</h1>
+            <p class="text-secondary mb-0 small">Montos de cobro del gimnasio</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body p-4">
+                    <h2 class="h5 mb-3">Matrícula</h2>
+                    <p class="small text-secondary">
+                        Se cobra <strong>una sola vez por cliente</strong>, junto con el pago de su primera membresía.
+                        Si ese pago se anula, la matrícula se anula con él y se cobra en el siguiente pago.
+                        Un cambio aquí se aplica a los clientes que paguen su primera membresía a partir de ahora;
+                        las matrículas ya cobradas no cambian. Con $0.00 no se cobra matrícula.
+                    </p>
+                    <form th:action="@{/settings}" th:object="${form}" method="post" class="needs-validation" novalidate
+                          th:attr="data-confirm='¿Guardar el nuevo monto de la matrícula?'">
+                        <label for="enrollmentFee" class="form-label">Monto de la matrícula (USD) <span class="text-danger">*</span></label>
+                        <div class="input-group has-validation mb-3" style="max-width: 16rem">
+                            <span class="input-group-text">$</span>
+                            <input type="number" id="enrollmentFee" th:field="*{enrollmentFee}" class="form-control"
+                                   th:classappend="${#fields.hasErrors('enrollmentFee')} ? 'is-invalid'"
+                                   required min="0" max="9999.99" step="0.01" inputmode="decimal" data-input="money">
+                            <div class="invalid-feedback" th:if="${#fields.hasErrors('enrollmentFee')}" th:errors="*{enrollmentFee}"></div>
+                            <div class="invalid-feedback" th:unless="${#fields.hasErrors('enrollmentFee')}">
+                                Ingrese un monto entre $0.00 y $9,999.99.</div>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Guardar</button>
+                    </form>
+                    <p class="small text-secondary mt-3 mb-0" th:if="${updatedBy}"
+                       th:text="|Última modificación: ${updatedBy}, ${#temporals.format(updatedAt, 'dd/MM/yyyy HH:mm')}|">Última modificación</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body p-4">
+                    <h2 class="h5 mb-3">Precio de las membresías</h2>
+                    <p class="small text-secondary">
+                        Cada membresía se paga completa, en un solo pago, por el precio de su plan.
+                        El precio se configura en la sección <a th:href="@{/plans}">Planes</a>.
+                    </p>
+                    <p th:if="${#lists.isEmpty(plans)}" class="text-secondary small mb-0">No hay planes activos.</p>
+                    <ul class="list-unstyled mb-0" th:unless="${#lists.isEmpty(plans)}">
+                        <li th:each="p : ${plans}" class="d-flex justify-content-between border-bottom py-2">
+                            <span th:text="|${p.name} (${p.durationDays} días)|">Mensual (30 días)</span>
+                            <span class="fw-semibold" th:text="${'$' + #numbers.formatDecimal(p.price, 1, 'COMMA', 2, 'POINT')}">$25.00</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+</body>
+</html>

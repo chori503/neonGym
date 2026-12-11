@@ -278,7 +278,6 @@ class FormValidationTest {
         private PaymentForm valid() {
             PaymentForm f = new PaymentForm();
             f.setMembershipId(1L);
-            f.setAmount(new BigDecimal("25.00"));
             f.setPaymentDate(LocalDate.of(2026, 3, 10));
             f.setMethod(PaymentMethod.TRANSFER);
             f.setReference("TRX-2026/03.001");
@@ -300,16 +299,9 @@ class FormValidationTest {
         }
 
         @Test
-        void amountLimits() {
-            PaymentForm f = valid();
-            f.setAmount(new BigDecimal("0.00"));
-            assertThat(invalidFields(f)).containsExactly("amount");
-            f.setAmount(new BigDecimal("0.01"));
-            assertThat(invalidFields(f)).isEmpty();
-            f.setAmount(new BigDecimal("1.005"));
-            assertThat(invalidFields(f)).containsExactly("amount");
-            f.setAmount(new BigDecimal("100000"));
-            assertThat(invalidFields(f)).containsExactly("amount");
+        void requiresMembershipDateAndMethod() {
+            PaymentForm f = new PaymentForm();
+            assertThat(invalidFields(f)).containsExactlyInAnyOrder("membershipId", "paymentDate", "method");
         }
 
         @Test

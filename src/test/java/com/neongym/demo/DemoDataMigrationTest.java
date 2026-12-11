@@ -44,8 +44,11 @@ class DemoDataMigrationTest {
         assertThat(s.expiredMemberships()).isEqualTo(4);
         assertThat(s.scheduledMemberships()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM memberships WHERE cancelled", Integer.class)).isEqualTo(1);
-        assertThat(s.totalIncome()).isEqualByComparingTo("523.00");
-        assertThat(s.pendingBalance()).isEqualByComparingTo("150.00");
+        // 8 membresías pagadas completas ($453) + 7 matrículas de $3 ($21)
+        assertThat(s.totalIncome()).isEqualByComparingTo("474.00");
+        assertThat(s.enrollmentIncome()).isEqualByComparingTo("21.00");
+        // Membresías no canceladas sin pago: 25 + 25 + 25 + 120 + 25
+        assertThat(s.pendingBalance()).isEqualByComparingTo("220.00");
     }
 
     @Test
@@ -55,11 +58,17 @@ class DemoDataMigrationTest {
         assertThat(documents).hasSize(14)
                 .allMatch(d -> DocumentNumbers.isValid(DocumentType.DUI, d), "DUI ficticio con dígito verificador válido");
 
-        Integer overpaid = jdbc.queryForObject("""
-                SELECT count(*) FROM memberships m
-                WHERE m.applied_price < (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.membership_id = m.id)
+        // Cada pago de membresía es por el precio completo, y cada cliente pagó una sola matrícula
+        Integer wrongAmount = jdbc.queryForObject("""
+                SELECT count(*) FROM payments p JOIN memberships m ON m.id = p.membership_id
+                WHERE p.concept = 'MEMBERSHIP' AND p.amount <> m.applied_price
                 """, Integer.class);
-        assertThat(overpaid).isZero();
+        assertThat(wrongAmount).isZero();
+        Integer paidClientsWithoutEnrollment = jdbc.queryForObject("""
+                SELECT count(DISTINCT client_id) FROM payments p WHERE concept = 'MEMBERSHIP'
+                  AND NOT EXISTS (SELECT 1 FROM payments e WHERE e.client_id = p.client_id AND e.concept = 'ENROLLMENT')
+                """, Integer.class);
+        assertThat(paidClientsWithoutEnrollment).isZero();
 
         Integer nonExampleEmails = jdbc.queryForObject(
                 "SELECT count(*) FROM clients WHERE email NOT LIKE '%@example.com'", Integer.class);

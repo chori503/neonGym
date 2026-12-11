@@ -17,11 +17,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.neongym.entity.Client;
 import com.neongym.entity.Membership;
 import com.neongym.entity.MembershipPlan;
+import com.neongym.entity.Payment;
+import com.neongym.entity.PaymentConcept;
 import com.neongym.entity.PaymentMethod;
 import com.neongym.repository.PaymentRepository;
 import com.neongym.support.IntegrationTest;
 import com.neongym.support.TestFixtures;
 import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,7 +34,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Registro y consulta de pagos contra PostgreSQL. */
+/**
+ * Cobro de membresías contra PostgreSQL: un solo pago por membresía por su precio completo ($25.00)
+ * y la matrícula ($3.00, configuración inicial de V9) una vez por cliente con su primer pago.
+ */
 @IntegrationTest
 @Transactional
 @WithMockUser(username = "admin", roles = "EMPLOYEE")
@@ -47,117 +54,140 @@ class PaymentControllerTest {
 
     private LocalDate today;
     private Client client;
+    private MembershipPlan monthly;
     private Membership membership;
 
     @BeforeEach
     void setUp() {
         today = data.today();
         client = data.client("Lucía", "Ficticia");
-        MembershipPlan monthly = data.plan("Mensual", 30, "25.00");
+        monthly = data.plan("Mensual Prueba", 30, "25.00");
         membership = data.membership(client, monthly, today, today.plusDays(29));
     }
 
     @Test
-    void registersPartialThenFullPaymentAndShowsStatus() throws Exception {
-        mvc.perform(pay("10.00", today, "CASH", ""))
+    void firstPaymentChargesFullPriceAndEnrollment() throws Exception {
+        mvc.perform(get("/payments/new").param("membershipId", membership.getId().toString()))
+                .andExpect(view().name("payments/form"))
+                .andExpect(content().string(containsString("Matrícula")))
+                .andExpect(content().string(containsString("$28.00")));
+
+        mvc.perform(pay(membership, today, "CASH", null))
                 .andExpect(redirectedUrl("/clients/" + client.getId()))
-                .andExpect(flash().attribute("successMessage", containsString("$10.00")));
+                .andExpect(flash().attribute("successMessage", containsString("$28.00")))
+                .andExpect(flash().attribute("successMessage", containsString("matrícula $3.00")));
 
-        mvc.perform(get("/clients/{id}", client.getId()))
-                .andExpect(content().string(containsString("Pago parcial")))
-                .andExpect(content().string(containsString("$10.00 de $25.00")))
-                .andExpect(content().string(containsString("Historial de pagos")));
+        List<Payment> saved = clientPayments();
+        assertThat(saved).extracting(Payment::getConcept)
+                .containsExactlyInAnyOrder(PaymentConcept.MEMBERSHIP, PaymentConcept.ENROLLMENT);
+        assertThat(saved).filteredOn(p -> p.getConcept() == PaymentConcept.MEMBERSHIP)
+                .singleElement().extracting(Payment::getAmount).satisfies(a -> assertThat(a).isEqualByComparingTo("25.00"));
 
-        mvc.perform(pay("15", today, "TRANSFER", "trx-5501")).andExpect(redirectedUrl("/clients/" + client.getId()));
-
-        assertThat(payments.sumByMembership(membership.getId())).isEqualByComparingTo("25.00");
         mvc.perform(get("/clients/{id}", client.getId()))
                 .andExpect(content().string(containsString(">Pagada<")))
-                .andExpect(content().string(containsString("TRX-5501")))
-                .andExpect(content().string(not(containsString("membershipId=" + membership.getId()))));
+                .andExpect(content().string(containsString("$3.00 el")));
     }
 
     @Test
-    void rejectsOverpaymentAndFullyPaidMembership() throws Exception {
-        mvc.perform(pay("25.01", today, "CASH", null))
-                .andExpect(view().name("payments/form"))
-                .andExpect(content().string(containsString("supera el saldo pendiente ($25.00)")));
+    void laterMembershipsChargeOnlyTheirPrice() throws Exception {
+        data.enrollment(membership, "3.00", today);
+        Membership next = data.membership(client, monthly, today.plusDays(30), today.plusDays(59));
 
-        data.payment(membership, "25.00", today, PaymentMethod.CASH, null);
+        mvc.perform(get("/payments/new").param("membershipId", next.getId().toString()))
+                .andExpect(content().string(not(containsString("Matrícula <span"))))
+                .andExpect(content().string(containsString("Total a cobrar")));
+        mvc.perform(pay(next, today, "CASH", null))
+                .andExpect(flash().attribute("successMessage", containsString("$25.00")))
+                .andExpect(flash().attribute("successMessage", not(containsString("matrícula"))));
+
+        assertThat(clientPayments()).filteredOn(p -> p.getConcept() == PaymentConcept.ENROLLMENT).hasSize(1);
+    }
+
+    @Test
+    void membershipCannotBePaidTwice() throws Exception {
+        mvc.perform(pay(membership, today, "CASH", null)).andExpect(redirectedUrl("/clients/" + client.getId()));
+
         mvc.perform(get("/payments/new").param("membershipId", membership.getId().toString()))
                 .andExpect(redirectedUrl("/clients/" + client.getId()))
-                .andExpect(flash().attribute("errorMessage", containsString("pagada en su totalidad")));
-        mvc.perform(pay("1.00", today, "CASH", null))
-                .andExpect(content().string(containsString("pagada en su totalidad")));
+                .andExpect(flash().attribute("errorMessage", containsString("ya tiene su pago registrado")));
+        mvc.perform(pay(membership, today, "CASH", null))
+                .andExpect(content().string(containsString("ya tiene su pago registrado")));
 
-        assertThat(payments.count()).isEqualTo(1);
+        assertThat(clientPayments()).filteredOn(p -> p.getConcept() == PaymentConcept.MEMBERSHIP).hasSize(1);
     }
 
     @Test
-    void rejectsInvalidAmountsAndDates() throws Exception {
-        for (String amount : new String[] {"0", "-5", "10.555", "abc"}) {
-            mvc.perform(pay(amount, today, "CASH", null))
-                    .andExpect(view().name("payments/form"))
-                    .andExpect(model().attributeHasFieldErrors("form", "amount"));
-        }
-        mvc.perform(pay("5", today.plusDays(1), "CASH", null))
+    void legacyPartialPaymentMustBeVoidedBeforePayingInFull() throws Exception {
+        data.payment(membership, "10.00", today, PaymentMethod.CASH, null);
+
+        mvc.perform(get("/payments/new").param("membershipId", membership.getId().toString()))
+                .andExpect(redirectedUrl("/clients/" + client.getId()))
+                .andExpect(flash().attribute("errorMessage", containsString("pago parcial del modelo anterior")));
+    }
+
+    @Test
+    void rejectsMissingDataAndInvalidDates() throws Exception {
+        mvc.perform(post("/payments").with(csrf()).param("membershipId", membership.getId().toString()))
+                .andExpect(view().name("payments/form"))
+                .andExpect(model().attributeHasFieldErrors("form", "paymentDate", "method"));
+        mvc.perform(pay(membership, today.plusDays(1), "CASH", null))
                 .andExpect(content().string(containsString("no puede ser futura")));
-        mvc.perform(post("/payments").with(csrf())
-                        .param("membershipId", membership.getId().toString()))
-                .andExpect(model().attributeHasFieldErrors("form", "amount", "paymentDate", "method"));
+        mvc.perform(pay(membership, today.minusDays(31), "CASH", null))
+                .andExpect(content().string(containsString("no puede ser anterior")));
 
-        assertThat(payments.count()).isZero();
+        assertThat(clientPayments()).isEmpty();
     }
 
     @Test
-    void referenceIsRequiredForCardAndMustBeUnique() throws Exception {
-        mvc.perform(pay("5", today, "CARD", ""))
+    void referenceIsRequiredForCardAndUniqueAmongMembershipPayments() throws Exception {
+        mvc.perform(pay(membership, today, "CARD", ""))
                 .andExpect(model().attributeHasFieldErrorCode("form", "reference", "invalid"));
 
-        mvc.perform(pay("5", today, "CARD", "VOU-777")).andExpect(redirectedUrl("/clients/" + client.getId()));
-        mvc.perform(pay("5", today, "TRANSFER", " vou-777 "))
-                .andExpect(model().attributeHasFieldErrorCode("form", "reference", "duplicate"));
+        mvc.perform(pay(membership, today, "CARD", "VOU-777")).andExpect(redirectedUrl("/clients/" + client.getId()));
+        // La matrícula cobrada en la misma operación comparte la referencia
+        assertThat(clientPayments()).allMatch(p -> "VOU-777".equals(p.getReference()));
 
-        assertThat(payments.count()).isEqualTo(1);
+        Membership other = data.membership(data.client("Mario", "Demo"), monthly, today, today.plusDays(29));
+        mvc.perform(pay(other, today, "TRANSFER", " vou-777 "))
+                .andExpect(model().attributeHasFieldErrorCode("form", "reference", "duplicate"));
     }
 
     @Test
-    void cancelledMembershipCannotReceivePaymentsAndPaidMembershipCannotBeCancelled() throws Exception {
-        data.payment(membership, "5.00", today, PaymentMethod.CASH, null);
+    void cancelledMembershipCannotBePaidAndPaidMembershipCannotBeCancelled() throws Exception {
+        data.payment(membership, "25.00", today, PaymentMethod.CASH, null);
         mvc.perform(post("/memberships/{id}/cancel", membership.getId()).with(csrf())
                         .with(user("admin").roles("ADMIN"))
                         .header("Referer", "http://localhost/clients/" + client.getId()))
                 .andExpect(flash().attribute("errorMessage", containsString("con pagos registrados")));
         assertThat(membership.isCancelled()).isFalse();
 
-        Membership other = data.membership(data.client("Mario", "Demo"), membership.getPlan(),
-                today.plusDays(40), today.plusDays(69));
+        Membership other = data.membership(data.client("Mario", "Demo"), monthly, today.plusDays(40), today.plusDays(69));
         other.cancel();
-        mvc.perform(post("/payments").with(csrf())
-                        .param("membershipId", other.getId().toString())
-                        .param("amount", "5").param("paymentDate", today.toString()).param("method", "CASH"))
+        mvc.perform(pay(other, today, "CASH", null))
                 .andExpect(content().string(containsString("membresía cancelada")));
     }
 
     @Test
-    void historyFiltersByClientDateRangeAndMethodWithTotal() throws Exception {
+    void historyFiltersByClientDateMethodAndConceptWithTotal() throws Exception {
         Client other = data.client("Mario", "Demo");
-        Membership otherMembership = data.membership(other, membership.getPlan(), today, today.plusDays(29));
-        data.payment(membership, "10.00", today.minusDays(10), PaymentMethod.CASH, null);
-        data.payment(membership, "5.00", today.minusDays(2), PaymentMethod.CARD, "V-1");
+        Membership otherMembership = data.membership(other, monthly, today, today.plusDays(29));
+        data.payment(membership, "25.00", today.minusDays(10), PaymentMethod.CASH, null);
+        data.enrollment(membership, "3.00", today.minusDays(10));
         data.payment(otherMembership, "25.00", today, PaymentMethod.TRANSFER, "T-1");
 
         mvc.perform(get("/payments"))
-                .andExpect(content().string(containsString("$40.00")))
+                .andExpect(content().string(containsString("$53.00")))
                 .andExpect(content().string(containsString("(3 pagos)")));
         mvc.perform(get("/payments").param("q", "ficticia"))
-                .andExpect(content().string(containsString("$15.00")))
+                .andExpect(content().string(containsString("$28.00")))
                 .andExpect(content().string(not(containsString("Mario Demo"))));
+        mvc.perform(get("/payments").param("concept", "ENROLLMENT"))
+                .andExpect(content().string(containsString("$3.00")))
+                .andExpect(content().string(containsString("(1 pago)")));
         mvc.perform(get("/payments").param("from", today.minusDays(3).toString()).param("to", today.toString()))
-                .andExpect(content().string(containsString("$30.00")))
-                .andExpect(content().string(containsString("(2 pagos)")));
-        mvc.perform(get("/payments").param("method", "TRANSFER"))
                 .andExpect(content().string(containsString("(1 pago)")))
+                .andExpect(content().string(containsString("T-1")));
+        mvc.perform(get("/payments").param("method", "TRANSFER"))
                 .andExpect(content().string(containsString("T-1")));
         mvc.perform(get("/payments").param("from", today.plusDays(1).toString()))
                 .andExpect(content().string(containsString("No se encontraron pagos")));
@@ -169,17 +199,17 @@ class PaymentControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("no puede ser posterior a la fecha final")));
         mvc.perform(get("/payments").param("from", "2026-13-45"))
-                .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Ingrese fechas válidas")));
         mvc.perform(get("/payments").param("method", "BITCOIN"))
-                .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Método de pago no válido")));
+        mvc.perform(get("/payments").param("concept", "DONACION"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Concepto no válido")));
     }
 
     @Test
-    void pickerListsOnlyMembershipsWithPendingBalance() throws Exception {
-        Client paidClient = data.client("Pagado", "Completo");
-        Membership paid = data.membership(paidClient, membership.getPlan(), today, today.plusDays(29));
+    void pickerListsOnlyUnpaidMemberships() throws Exception {
+        Membership paid = data.membership(data.client("Pagado", "Completo"), monthly, today, today.plusDays(29));
         data.payment(paid, "25.00", today, PaymentMethod.CASH, null);
 
         mvc.perform(get("/payments/new"))
@@ -187,93 +217,82 @@ class PaymentControllerTest {
                 .andExpect(content().string(containsString("Lucía Ficticia")))
                 .andExpect(content().string(not(containsString("Pagado Completo"))));
         mvc.perform(get("/payments/new").param("q", "nadie-asi"))
-                .andExpect(content().string(containsString("No hay membresías con saldo pendiente")));
-        mvc.perform(get("/payments/new").param("membershipId", membership.getId().toString()))
-                .andExpect(view().name("payments/form"))
-                .andExpect(content().string(containsString("value=\"25.00\"")));
+                .andExpect(content().string(containsString("No hay membresías pendientes de pago")));
     }
 
     @Test
-    void adminVoidsPaymentAndBalanceIsRestored() throws Exception {
-        var payment = data.payment(membership, "25.00", today, PaymentMethod.TRANSFER, "T-500");
+    void voidingThePaymentAlsoVoidsItsEnrollmentAndAllowsPayingAgain() throws Exception {
+        mvc.perform(pay(membership, today, "TRANSFER", "T-500")).andExpect(redirectedUrl("/clients/" + client.getId()));
+        Payment membershipPayment = clientPayments().stream()
+                .filter(p -> p.getConcept() == PaymentConcept.MEMBERSHIP).findFirst().orElseThrow();
 
-        mvc.perform(get("/payments/{id}/void", payment.getId()).with(user("admin").roles("ADMIN")))
-                .andExpect(status().isOk())
-                .andExpect(view().name("payments/void"))
-                .andExpect(content().string(containsString("no se elimina")));
-
-        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
-                        .param("reason", "Monto digitado incorrectamente"))
+        mvc.perform(post("/payments/{id}/void", membershipPayment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
+                        .param("reason", "Transferencia rechazada por el banco"))
                 .andExpect(redirectedUrl("/clients/" + client.getId()))
-                .andExpect(flash().attribute("successMessage", containsString("anulado")));
+                .andExpect(flash().attribute("successMessage", containsString("junto con la matrícula")));
 
-        assertThat(payment.isVoided()).isTrue();
-        assertThat(payment.getVoidedBy().getUsername()).isEqualTo("admin");
-        assertThat(payments.sumByMembership(membership.getId())).isEqualByComparingTo("0");
-
-        // El saldo vuelve a estar disponible y la referencia puede reutilizarse
-        mvc.perform(pay("20.00", today, "TRANSFER", "t-500")).andExpect(redirectedUrl("/clients/" + client.getId()));
+        assertThat(clientPayments()).allMatch(Payment::isVoided);
         mvc.perform(get("/clients/{id}", client.getId()))
-                .andExpect(content().string(containsString("Pago parcial")))
-                .andExpect(content().string(containsString("$20.00 de $25.00")))
-                .andExpect(content().string(containsString("Monto digitado incorrectamente")));
+                .andExpect(content().string(containsString("Pendiente de pago")))
+                .andExpect(content().string(containsString("Se cobrarán $3.00")));
+
+        // Se puede volver a pagar (con la misma referencia) y la matrícula se cobra de nuevo
+        mvc.perform(pay(membership, today, "TRANSFER", "t-500"))
+                .andExpect(flash().attribute("successMessage", containsString("$28.00")));
+        assertThat(clientPayments()).filteredOn(p -> !p.isVoided()).hasSize(2);
     }
 
     @Test
-    void voidRequiresReasonAndCannotRepeat() throws Exception {
-        var payment = data.payment(membership, "10.00", today, PaymentMethod.CASH, null);
+    void enrollmentCannotBeVoidedOnItsOwn() throws Exception {
+        data.payment(membership, "25.00", today, PaymentMethod.CASH, null);
+        Payment enrollment = data.enrollment(membership, "3.00", today);
 
+        mvc.perform(get("/payments/{id}/void", enrollment.getId()).with(user("admin").roles("ADMIN")))
+                .andExpect(redirectedUrl("/clients/" + client.getId()))
+                .andExpect(flash().attribute("errorMessage", containsString("junto con el pago de la membresía")));
+        mvc.perform(post("/payments/{id}/void", enrollment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
+                        .param("reason", "Intento directo"))
+                .andExpect(content().string(containsString("junto con el pago de la membresía")));
+        mvc.perform(get("/clients/{id}", client.getId()).with(user("admin").roles("ADMIN")))
+                .andExpect(content().string(not(containsString("/payments/" + enrollment.getId() + "/void"))));
+        assertThat(enrollment.isVoided()).isFalse();
+    }
+
+    @Test
+    void voidRequiresReasonAndOnlyAdmin() throws Exception {
+        Payment payment = data.payment(membership, "25.00", today, PaymentMethod.CASH, null);
+
+        mvc.perform(get("/payments/{id}/void", payment.getId())).andExpect(status().isForbidden());
+        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).param("reason", "Intento de empleado"))
+                .andExpect(status().isForbidden());
         mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
                         .param("reason", "  "))
                 .andExpect(view().name("payments/void"))
                 .andExpect(model().attributeHasFieldErrors("form", "reason"));
         assertThat(payment.isVoided()).isFalse();
-
-        payment.voidPayment(data.admin(), "Anulado antes");
-        mvc.perform(get("/payments/{id}/void", payment.getId()).with(user("admin").roles("ADMIN")))
-                .andExpect(redirectedUrl("/clients/" + client.getId()))
-                .andExpect(flash().attribute("errorMessage", containsString("ya está anulado")));
-        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).with(user("admin").roles("ADMIN"))
-                        .param("reason", "Otra vez"))
-                .andExpect(content().string(containsString("ya está anulado")));
         mvc.perform(get("/payments/{id}/void", 999_999).with(user("admin").roles("ADMIN")))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void employeeCannotVoidPayments() throws Exception {
-        var payment = data.payment(membership, "10.00", today, PaymentMethod.CASH, null);
-
-        mvc.perform(get("/payments/{id}/void", payment.getId())).andExpect(status().isForbidden());
-        mvc.perform(post("/payments/{id}/void", payment.getId()).with(csrf()).param("reason", "Intento de empleado"))
-                .andExpect(status().isForbidden());
-        mvc.perform(get("/clients/{id}", client.getId()))
-                .andExpect(content().string(not(containsString("/payments/" + payment.getId() + "/void"))));
-        assertThat(payment.isVoided()).isFalse();
-    }
-
-    @Test
     void historyExcludesVoidedByDefaultAndCanShowThem() throws Exception {
-        data.payment(membership, "10.00", today, PaymentMethod.CASH, null);
-        data.voidedPayment(membership, "15.00", today, PaymentMethod.CARD, "V-ANULADO");
+        data.payment(membership, "25.00", today, PaymentMethod.CASH, null);
+        Membership other = data.membership(data.client("Mario", "Demo"), monthly, today, today.plusDays(29));
+        data.voidedPayment(other, "25.00", today, PaymentMethod.CARD, "V-ANULADO");
 
         mvc.perform(get("/payments"))
                 .andExpect(content().string(containsString("Total cobrado:")))
-                .andExpect(content().string(containsString("$10.00")))
                 .andExpect(content().string(containsString("(1 pago)")))
                 .andExpect(content().string(not(containsString("V-ANULADO"))));
         mvc.perform(get("/payments").param("state", "VOIDED"))
                 .andExpect(content().string(containsString("Total anulado:")))
-                .andExpect(content().string(containsString("V-ANULADO")))
-                .andExpect(content().string(containsString("Registrado por error (prueba)")));
-        mvc.perform(get("/payments").param("state", "ALL"))
-                .andExpect(content().string(containsString("Total cobrado (sin anulados):")))
-                .andExpect(content().string(containsString("(2 pagos)")))
                 .andExpect(content().string(containsString("V-ANULADO")));
+        mvc.perform(get("/payments").param("state", "ALL"))
+                .andExpect(content().string(containsString("(2 pagos)")));
     }
 
     @Test
-    void membershipWhosePaymentsWereAllVoidedCanBeCancelled() throws Exception {
+    void membershipWhosePaymentWasVoidedCanBeCancelled() throws Exception {
         data.voidedPayment(membership, "25.00", today, PaymentMethod.CASH, null);
 
         mvc.perform(post("/memberships/{id}/cancel", membership.getId()).with(csrf())
@@ -287,10 +306,17 @@ class PaymentControllerTest {
         mvc.perform(get("/payments/new").param("membershipId", "999999")).andExpect(status().isNotFound());
     }
 
-    private MockHttpServletRequestBuilder pay(String amount, LocalDate date, String method, String reference) {
+    private List<Payment> clientPayments() {
+        payments.flush();
+        return payments.findAll().stream()
+                .filter(p -> p.getClient().getId().equals(client.getId()))
+                .sorted(Comparator.comparing(Payment::getId))
+                .toList();
+    }
+
+    private MockHttpServletRequestBuilder pay(Membership m, LocalDate date, String method, String reference) {
         MockHttpServletRequestBuilder request = post("/payments").with(csrf())
-                .param("membershipId", membership.getId().toString())
-                .param("amount", amount)
+                .param("membershipId", m.getId().toString())
                 .param("paymentDate", date.toString())
                 .param("method", method);
         return reference == null ? request : request.param("reference", reference);

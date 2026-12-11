@@ -24,9 +24,12 @@ public record MembershipView(Long id, Long clientId, String clientName, String c
         return PaymentStatus.of(appliedPrice, paidAmount);
     }
 
-    /** Se pueden registrar pagos mientras no esté cancelada y quede saldo pendiente. */
+    /**
+     * Se puede registrar su pago (único y por el precio completo) si no está cancelada, tiene costo
+     * y aún no tiene ningún pago válido.
+     */
     public boolean canReceivePayment() {
-        return status != MembershipStatus.CANCELLED && balance().signum() > 0;
+        return status != MembershipStatus.CANCELLED && appliedPrice.signum() > 0 && paidAmount.signum() == 0;
     }
 
     /** Solo se pueden cancelar membresías vigentes o programadas y sin pagos registrados. */

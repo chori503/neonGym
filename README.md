@@ -4,7 +4,7 @@ Aplicación web para administrar los clientes, planes de membresía, membresías
 
 Proyecto de investigación de la asignatura **Inteligencia Artificial** (Universidad Salvadoreña Alberto Masferrer), desarrollado con apoyo de Claude Code como herramienta de IA para generación de código, análisis, corrección de errores y pruebas.
 
-> **Estado:** las 8 etapas del plan están completas. Validación del 09/12/2026 (obtenida al ejecutar, no estimada): **157/157 pruebas superadas (100 %)**, **96.3 % de cobertura de líneas**, las 12 operaciones principales con **p95 < 75 ms** y **arranque en 8.0 s**. Detalle en **[docs/metricas.md](docs/metricas.md)**. Después se agregaron la anulación de pagos y la validación estricta de formularios (277/277 pruebas superadas en `mvnw verify`; ver docs/metricas.md, sección 2.6).
+> **Estado:** las 8 etapas del plan están completas. Validación del 09/12/2026 (obtenida al ejecutar, no estimada): **157/157 pruebas superadas (100 %)**, **96.3 % de cobertura de líneas**, las 12 operaciones principales con **p95 < 75 ms** y **arranque en 8.0 s**. Detalle en **[docs/metricas.md](docs/metricas.md)**. Después se agregaron la anulación de pagos, la validación estricta de formularios y el modelo de pago único con matrícula (287/287 pruebas superadas en `mvnw verify`; ver docs/metricas.md, sección 2.6).
 
 **Contenido:** [Tecnologías](#tecnologías) · [Arquitectura](#arquitectura) · [Requisitos](#requisitos-previos) · [Configuración](#configuración-del-entorno) · [PostgreSQL](#iniciar-y-detener-postgresql) · [Flyway](#migraciones-flyway) · [Iniciar la aplicación](#iniciar-la-aplicación) · [Funcionalidades](#funcionalidades-implementadas) · [Pruebas](#pruebas) · [Métricas](#métricas-de-validación) · [Decisiones técnicas](#decisiones-técnicas) · [Problemas encontrados](#problemas-encontrados-durante-el-desarrollo) · [Limitaciones](#limitaciones-conocidas)
 
@@ -118,6 +118,7 @@ El esquema se administra **exclusivamente** con Flyway (`src/main/resources/db/m
 | V6 | Usuario administrador inicial (ver credenciales de prueba) |
 | V7 | Anulación de pagos (fecha, usuario y motivo; referencia única solo entre pagos válidos) |
 | V8 | Tipo de documento del cliente (DUI, pasaporte, carné de residente) y formatos estrictos de documento y teléfono |
+| V9 | Un solo pago por membresía, matrícula única por cliente (concepto del pago), configuración (`app_settings`, matrícula $3.00) y plan Mensual de $25.00 |
 | V100 *(opcional, `db/demo`)* | Datos **ficticios** de demostración; solo con el perfil `demo` |
 
 ## Iniciar la aplicación
@@ -137,7 +138,7 @@ Para presentar el sistema con datos ya cargados, iniciar con el perfil `demo`:
 mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=demo
 ```
 
-Flyway aplica además `db/demo/V100__demo_data.sql`: 5 planes, 14 clientes **ficticios** (DUI `9000000x-x` con dígito verificador válido, correos `@example.com`), membresías en todos los estados, pagos completos y parciales, y un usuario EMPLOYEE. Las fechas son relativas al día en que se aplica. Después se puede volver a iniciar sin el perfil (`spring.flyway.ignore-migration-patterns: "*:missing"`); para quitar los datos hay que recrear la base (`docker compose down -v`, borra **todo**).
+Flyway aplica además `db/demo/V100__demo_data.sql`: 5 planes, 14 clientes **ficticios** (DUI `9000000x-x` con dígito verificador válido, correos `@example.com`), membresías en todos los estados, pagos completos con su matrícula, membresías pendientes de pago y un usuario EMPLOYEE. Las fechas son relativas al día en que se aplica. Después se puede volver a iniciar sin el perfil (`spring.flyway.ignore-migration-patterns: "*:missing"`); para quitar los datos hay que recrear la base (`docker compose down -v`, borra **todo**).
 
 ### Credenciales de prueba
 
@@ -163,7 +164,8 @@ Indicadores calculados en cada visita con consultas a PostgreSQL (ningún valor 
 | Próximas a vencer | vigentes que vencen entre hoy y hoy + 5 días |
 | Membresías vencidas | no canceladas con fecha de fin anterior a hoy |
 | Ingresos registrados | suma de todos los pagos (y los del mes en curso) |
-| Saldo pendiente por cobrar | precios aplicados de membresías no canceladas − pagos |
+| Saldo pendiente por cobrar | precio de las membresías no canceladas que aún no se han pagado |
+| Ingresos por matrícula | incluidos en "Ingresos registrados", con su desglose |
 
 Además lista las 5 membresías que vencen antes (con acceso directo a **Renovar**) y los 5 últimos pagos. Cada tarjeta enlaza al listado filtrado correspondiente. El diseño sigue la convención de tarjetas de indicadores: el número en color de texto y el color de estado solo como acento con ícono y etiqueta.
 
@@ -216,28 +218,29 @@ Además lista las 5 membresías que vencen antes (con acceso directo a **Renovar
 - Listado con búsqueda por cliente/documento, filtro por estado y paginación.
 - **Cancelación** solo para ADMIN, solo de membresías vigentes o programadas y **sin pagos registrados**.
 
-### Pagos (etapa 6)
+### Pagos y matrícula
 
-- Registro de pagos asociados a una membresía (el cliente se obtiene a través de ella), en dos pasos: elegir una membresía con **saldo pendiente** y luego registrar monto, fecha, método y referencia.
-- Métodos: **Efectivo**, **Tarjeta** y **Transferencia**. La referencia (voucher / n.º de transacción) es obligatoria para tarjeta y transferencia.
-- Reglas para evitar montos inválidos y duplicados:
-  - Monto mayor que $0.00, máximo 2 decimales y **no mayor que el saldo pendiente** (suma de pagos ≤ precio aplicado).
-  - Referencia **única** (sin distinguir mayúsculas ni espacios repetidos), también garantizada por un índice único en PostgreSQL.
-  - Fecha de pago no futura y de máximo 30 días atrás.
-  - No se registran pagos en membresías canceladas ni totalmente pagadas.
-  - Bloqueo de la membresía (`SELECT … FOR UPDATE`) durante el registro: dos pagos simultáneos no pueden superar juntos el precio.
-- **Estado de pago** de cada membresía: Pagada, Pago parcial o Pendiente de pago (con el monto pagado y el precio).
-- Historial con filtros por **cliente**, **rango de fechas** y **método**, paginación y **total de los pagos filtrados**. Los filtros inválidos (fechas mal escritas, rango invertido) muestran un mensaje en lugar de un error.
-- Los pagos registrados no se editan ni se eliminan (se confirma antes de registrar).
+- **Un solo pago por membresía, por su precio completo** (sin abonos). El monto no se escribe: lo calcula el sistema a partir del precio aplicado de la membresía, que viene del plan (el plan **Mensual** cuesta **$25.00** y su precio se cambia en *Planes*).
+- **Matrícula de $3.00, una sola vez por cliente**, cobrada **junto con su primer pago** de membresía. El formulario muestra el desglose: *Membresía $25.00 + Matrícula $3.00 = Total $28.00*. En el historial quedan dos registros con conceptos distintos (Membresía y Matrícula), con el mismo método y referencia.
+- El monto de la matrícula se configura en **Configuración** (solo ADMIN), sin reiniciar la aplicación; se guarda en la base de datos con el usuario y la fecha del último cambio. Con $0.00 no se cobra matrícula.
+- La ficha del cliente indica si su matrícula está **pagada** (monto y fecha) o **pendiente** (se cobrará con el primer pago).
+- Registro en dos pasos: elegir una membresía **pendiente de pago** y luego indicar fecha, método y referencia.
+- Métodos: **Efectivo**, **Tarjeta** y **Transferencia**; la referencia es obligatoria para tarjeta y transferencia.
+- Reglas (en el servicio y en PostgreSQL):
+  - Una membresía solo puede tener **un pago válido** y un cliente **una matrícula válida** (índices únicos parciales).
+  - El cliente del pago debe ser el de la membresía (clave foránea compuesta).
+  - Referencia única entre pagos válidos del mismo concepto.
+  - Fecha de pago no futura y de máximo 30 días atrás; no se cobran membresías canceladas ni sin costo.
+  - Bloqueo de la membresía (`SELECT … FOR UPDATE`) durante el registro.
+- **Estado de pago** de cada membresía: Pagada o Pendiente de pago (*Pago parcial* solo puede aparecer en pagos registrados con el modelo anterior de abonos).
+- Historial con filtros por **cliente**, **rango de fechas**, **concepto**, **método** y **estado**, con el total filtrado.
 
 #### Anulación de pagos
 
-- Solo **ADMIN** puede anular un pago, desde la tabla de pagos (historial o ficha del cliente), indicando un **motivo obligatorio** (5 a 255 caracteres) y confirmando.
-- El pago **no se borra**: queda marcado como anulado con la fecha, el usuario y el motivo, y se muestra tachado con esos datos.
-- Un pago anulado **no cuenta** para el saldo, el estado de pago de la membresía, los totales ni los ingresos del dashboard.
-- Su **referencia puede volver a usarse** (p. ej. para registrar de nuevo, con el monto correcto, una transferencia digitada mal); el índice único de PostgreSQL aplica solo a pagos válidos.
-- Si se anulan todos los pagos de una membresía, esta vuelve a poder cancelarse.
-- El historial de pagos tiene un filtro de **estado**: Válidos (por defecto), Anulados o Todos.
+- Solo **ADMIN**, con **motivo obligatorio** y confirmación; el pago no se borra: queda anulado con fecha, usuario y motivo, y se muestra tachado.
+- Al anular el pago de una membresía, **la matrícula cobrada con él también se anula**; la membresía vuelve a quedar pendiente y, al pagarla de nuevo, la matrícula se vuelve a cobrar. La matrícula no se puede anular por separado.
+- La referencia de un pago anulado puede volver a usarse.
+- Si se anula el pago de una membresía, esta vuelve a poder cancelarse.
 
 ### Validación de formularios
 
@@ -268,7 +271,7 @@ Cada campo se valida en **tres niveles**:
 | Sección | ADMIN | EMPLOYEE |
 |---|---|---|
 | Dashboard, clientes, membresías (asignar y consultar), pagos | ✔ | ✔ |
-| Cancelar membresías, anular pagos | ✔ | ✘ (403) |
+| Cancelar membresías, anular pagos, Configuración | ✔ | ✘ (403) |
 | Planes | ✔ (gestiona) | solo consulta |
 | Usuarios | ✔ | ✘ (403) |
 
@@ -299,12 +302,11 @@ mvnw.cmd verify
 | `MembershipStatusCalculatorTest` | Unitaria | Estados con fecha fija y casos límite (hoy, hoy+5, hoy+6); fin inclusivo, febrero, año bisiesto, cambio de año |
 | `MembershipServiceTest` | Unitaria | Asignación, cliente/plan inactivo, rango de fechas, traslapes, sugerencia de renovación, cancelación |
 | `MembershipControllerTest` | Integración | Asignación, historial, traslapes, renovación consecutiva, fechas inválidas, filtro por estado (incluidos límites), acceso por rol |
-| `PaymentServiceTest` | Unitaria | Pago parcial y saldo exacto, sobrepago, membresía pagada/cancelada, fechas, referencia obligatoria y duplicada |
 | `DashboardServiceTest` | Integración | Cada indicador con datos conocidos, base vacía, límites y orden de las listas |
 | `DashboardControllerTest` | Integración | Estados vacíos e indicadores con formato de moneda |
-| `DemoDataMigrationTest` | Integración (BD propia, perfil `demo`) | La migración de demostración genera todos los estados, respeta las reglas (DUI válido, sin sobrepagos, correos de ejemplo) |
-| `PaymentControllerTest` | Integración | Registro parcial y total, estado de pago, montos/fechas inválidos, referencias, filtros y totales, filtros inválidos, membresías con saldo |
-| `PaymentServiceTest` / `PaymentControllerTest` (anulación) | Unitaria / Integración | Anulación con motivo, sin repetir, solo ADMIN; saldo restaurado; referencia reutilizable; filtros por estado; cancelación tras anular |
+| `DemoDataMigrationTest` | Integración (BD propia, perfil `demo`) | La migración de demostración genera todos los estados, respeta las reglas (DUI válido, pagos por el precio completo, una matrícula por cliente, correos de ejemplo) |
+| `PaymentServiceTest` / `PaymentControllerTest` | Unitaria / Integración | Pago único por el precio completo; matrícula solo en el primer pago; no pagar dos veces; pago parcial heredado; anulación (con la matrícula); referencias; filtros por concepto y estado |
+| `SettingsControllerTest` | Integración | Matrícula inicial de $3.00, cambio sin reiniciar aplicado al siguiente primer pago, montos inválidos, solo ADMIN |
 | `FormValidationTest` | Unitaria | Cada campo de cada formulario con valores válidos, inválidos y límites (nombres, teléfonos, documentos según tipo, correos, textos libres, referencias, montos) |
 | `GlobalExceptionHandlerTest` | Unitaria | Redirección segura tras un error (solo la ruta del `Referer`, nunca otro host) y mensaje genérico ante violaciones de integridad |
 
@@ -314,7 +316,7 @@ Además, fuera de la ejecución normal:
 |---|---|---|
 | `ResponseTimeMetricsTest` | Medición (`mvnw.cmd test -Pmetrics`) | Tiempos de respuesta de 12 operaciones con un servidor HTTP real y 1 120 clientes / 1 000 membresías / 1 500 pagos |
 
-> **Verificación de la calidad de las pruebas (prueba de mutación manual):** se cambió a propósito `>` por `>=` en el filtro SQL del estado "Activa"; `MembershipControllerTest` falló como se esperaba (una membresía que vence en 5 días aparecía como activa) y luego se restauró el código. Lo mismo se hizo con la corrección de zona horaria (`TimestampTimezoneTest`) y con la regla de sobrepago (permitiendo $1.00 de más, lo detectaron `PaymentServiceTest` y `PaymentControllerTest`).
+> **Verificación de la calidad de las pruebas (prueba de mutación manual):** se cambió a propósito `>` por `>=` en el filtro SQL del estado "Activa"; `MembershipControllerTest` falló como se esperaba (una membresía que vence en 5 días aparecía como activa) y luego se restauró el código. Lo mismo se hizo con la corrección de zona horaria (`TimestampTimezoneTest`), con la regla de sobrepago del modelo anterior de abonos y, en el modelo actual, cobrando la matrícula en todos los pagos (lo detectaron `PaymentServiceTest` y `PaymentControllerTest`). Detalle en docs/metricas.md, sección 3.
 
 ## Métricas de validación
 
@@ -349,6 +351,11 @@ La estrategia completa, los resultados de la ejecución reportada y la matriz de
 - **Filtros por estado en SQL** (Specifications de Spring Data JPA, incluidas en Spring Data, sin dependencias adicionales) que reproducen las reglas del calculador, para paginar en la base de datos.
 - **Datos de demostración separados de las migraciones obligatorias** (`db/demo`, perfil `demo`): una instalación normal arranca sin datos ficticios, y la demostración no requiere scripts manuales.
 - **"Membresías vencidas" cuenta todas las membresías vencidas** (también las de clientes que ya renovaron), tal como lo pide el enunciado; el listado filtrado permite revisarlas.
+- **Un solo pago por membresía y matrícula única** (decisión del 11/12/2026, reemplaza al modelo inicial de abonos): más simple de operar y de auditar. Se garantiza con índices únicos parciales en PostgreSQL (`WHERE NOT voided`), de modo que un pago anulado libera su lugar.
+- **La matrícula es un pago con su propio concepto** (no un recargo dentro del monto de la membresía): así los ingresos por matrícula se distinguen en el historial y el dashboard, y la regla "una por cliente" se puede imponer en la base de datos.
+- **Configuración en la base de datos** (tabla `app_settings` de una sola fila) en lugar de `application.yml`: el ADMIN cambia la matrícula sin reiniciar y queda registrado quién la cambió.
+- **El precio de la membresía viene del plan** (no es un valor global): cada plan conserva su precio y la membresía guarda el precio aplicado al asignarla.
+- **Migración segura del modelo anterior:** los pagos parciales existentes se conservan; si una membresía tuviera varios pagos válidos, V9 se detiene con instrucciones en lugar de decidir por su cuenta qué pago anular.
 - **Pagos inmutables, con anulación auditada:** los pagos no se editan ni eliminan para conservar la trazabilidad de lo cobrado. Un pago erróneo se **anula** (solo ADMIN, con motivo, usuario y fecha) y deja de contar; así se corrigen errores sin perder el historial. Una membresía con pagos válidos no puede cancelarse (requeriría un proceso de reembolso, fuera del alcance).
 - **Restricción `CHECK` de consistencia de la anulación** en PostgreSQL: un pago o es válido sin datos de anulación, o está anulado con fecha, usuario y motivo.
 - **Bloqueo pesimista** de la membresía al registrar un pago, porque la regla "la suma de pagos no supera el precio" no puede expresarse como restricción `CHECK` de una sola fila.
@@ -379,6 +386,8 @@ La estrategia completa, los resultados de la ejecución reportada y la matriz de
 | El paquete `exception` tenía la menor cobertura de ramas: no se probaba la protección contra redirecciones abiertas ni el manejo de violaciones de integridad. | Se agregó `GlobalExceptionHandlerTest` (9 pruebas): 157/157 pruebas superadas y cobertura de líneas del 96.3 %. |
 | La prueba de validaciones detectó que un nombre con **tabulación** ("Ana⇥María") se aceptaba: `\s` incluye tabuladores y saltos de línea. | La regla de nombres solo admite el espacio normal; mismo cambio en el patrón HTML. |
 | En las pruebas del navegador, el inicio de sesión fallaba si se navegaba a otra página antes de que terminara la respuesta. | Se espera la redirección antes de continuar (problema de la automatización, no de la aplicación). |
+| Al crear el plan "Mensual" en V9, las pruebas que esperaban la lista de planes vacía o creaban un plan con ese nombre dejaron de ser válidas, y `DatabaseConstraintsTest` borraba ese plan para las pruebas siguientes. | `PlanControllerTest` borra los planes dentro de su propia transacción (que se revierte); el fixture de planes agrega un sufijo si el nombre existe; `DatabaseConstraintsTest` usa su propio plan. |
+| El fixture `voidedPayment` guardaba el pago como válido y luego lo anulaba: con el índice de pago único, en ese instante había dos pagos válidos. | El fixture guarda el pago ya anulado. Fue la regla nueva de la base de datos funcionando como se esperaba. |
 | La primera medición con el código terminado se interrumpió porque el sistema se quedó sin memoria disponible. | Se repitió en primer plano, con memoria suficiente, y terminó completa (resultados del 09/12/2026). |
 
 ## Limitaciones conocidas

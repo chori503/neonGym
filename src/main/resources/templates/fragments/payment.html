@@ -13,6 +13,7 @@
             <th>Fecha</th>
             <th th:if="${showClient}">Cliente</th>
             <th>Membresía</th>
+            <th>Concepto</th>
             <th>Método</th>
             <th>Referencia</th>
             <th class="text-end">Monto</th>
@@ -33,6 +34,10 @@
                 <div class="small text-secondary"
                      th:text="|${#temporals.format(p.membershipStart, 'dd/MM/yyyy')} – ${#temporals.format(p.membershipEnd, 'dd/MM/yyyy')}|">fechas</div>
             </td>
+            <td>
+                <span class="badge" th:classappend="${p.concept.name() == 'ENROLLMENT'} ? 'text-bg-info' : 'text-bg-light border'"
+                      th:text="${p.concept.label}">Membresía</span>
+            </td>
             <td th:text="${p.method.label}">Efectivo</td>
             <td class="font-monospace small" th:text="${p.reference} ?: '—'">TRX-1</td>
             <td class="text-end text-nowrap">
@@ -46,7 +51,7 @@
                      th:text="|Anuló ${p.voidedBy} el ${#temporals.format(p.voidedAt, 'dd/MM/yyyy HH:mm')}: ${p.voidReason}|">Anuló…</div>
             </td>
             <td class="text-end" sec:authorize="hasRole('ADMIN')">
-                <a th:unless="${p.voided}" th:href="@{/payments/{id}/void(id=${p.id})}"
+                <a th:if="${!p.voided and p.concept.name() == 'MEMBERSHIP'}" th:href="@{/payments/{id}/void(id=${p.id})}"
                    class="btn btn-sm btn-outline-danger" title="Anular pago"><i class="bi bi-x-octagon"></i> Anular</a>
             </td>
         </tr>

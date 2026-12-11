@@ -67,22 +67,31 @@ SELECT c.id, p.id, CURRENT_DATE - 2, CURRENT_DATE - 2 + p.duration_days - 1, p.p
 FROM clients c, membership_plans p, users u
 WHERE c.document_number = '90000013-0' AND lower(p.name) = 'mensual' AND u.username = 'admin';
 
--- Pagos (nunca superan el precio aplicado; algunos parciales y otras membresías sin pagos)
-INSERT INTO payments (membership_id, amount, payment_date, method, reference, registered_by)
-SELECT m.id, v.amount, m.start_date + v.days_after_start, v.method, v.reference, u.id
+-- Pagos: UN SOLO pago por membresía, por su precio completo (las membresías de los clientes
+-- 5, 6, 10, 11 y 12 quedan pendientes de pago)
+INSERT INTO payments (membership_id, client_id, concept, amount, payment_date, method, reference, registered_by)
+SELECT m.id, c.id, 'MEMBERSHIP', m.applied_price, m.start_date + v.days_after_start, v.method, v.reference, u.id
 FROM (VALUES
-    ('90000001-7', -10, 25.00::numeric, 0, 'CASH', NULL::varchar),
-    ('90000001-7', -40, 25.00::numeric, 0, 'CARD', 'DEMO-V-0001'),
-    ('90000002-5', -30, 40.00::numeric, 0, 'TRANSFER', 'DEMO-T-0002'),
-    ('90000002-5', -30, 25.00::numeric, 15, 'CASH', NULL::varchar),
-    ('90000003-3', -100, 220.00::numeric, 0, 'TRANSFER', 'DEMO-T-0003'),
-    ('90000004-1', -29, 25.00::numeric, 0, 'CASH', NULL::varchar),
-    ('90000005-9', -27, 10.00::numeric, 0, 'CASH', NULL::varchar),
-    ('90000007-5', -45, 25.00::numeric, 1, 'CARD', 'DEMO-V-0004'),
-    ('90000008-3', -120, 65.00::numeric, 0, 'CASH', NULL::varchar),
-    ('90000009-1', -3, 3.00::numeric, 0, 'CASH', NULL::varchar),
-    ('90000011-4', -20, 60.00::numeric, 0, 'CARD', 'DEMO-V-0005')
-) AS v(document_number, start_offset, amount, days_after_start, method, reference)
+    ('90000001-7', -40, 0, 'CARD', 'DEMO-V-0001'::varchar),
+    ('90000001-7', -10, 0, 'CASH', NULL::varchar),
+    ('90000002-5', -30, 0, 'TRANSFER', 'DEMO-T-0002'::varchar),
+    ('90000003-3', -100, 0, 'TRANSFER', 'DEMO-T-0003'::varchar),
+    ('90000004-1', -29, 0, 'CASH', NULL::varchar),
+    ('90000007-5', -45, 1, 'CARD', 'DEMO-V-0004'::varchar),
+    ('90000008-3', -120, 0, 'CASH', NULL::varchar),
+    ('90000009-1', -3, 0, 'CASH', NULL::varchar)
+) AS v(document_number, start_offset, days_after_start, method, reference)
 JOIN clients c ON c.document_number = v.document_number
 JOIN memberships m ON m.client_id = c.id AND m.start_date = CURRENT_DATE + v.start_offset AND NOT m.cancelled
 JOIN users u ON u.username = 'admin';
+
+-- Matrícula: una vez por cliente ficticio, cobrada con su primer pago (mismo día, método y referencia)
+INSERT INTO payments (membership_id, client_id, concept, amount, payment_date, method, reference, registered_by)
+SELECT DISTINCT ON (p.client_id)
+       p.membership_id, p.client_id, 'ENROLLMENT', s.enrollment_fee, p.payment_date, p.method, p.reference,
+       p.registered_by
+FROM payments p
+JOIN clients c ON c.id = p.client_id AND c.document_number LIKE '9000%'
+CROSS JOIN app_settings s
+WHERE p.concept = 'MEMBERSHIP' AND NOT p.voided AND s.enrollment_fee > 0
+ORDER BY p.client_id, p.payment_date, p.id;

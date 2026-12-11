@@ -5,6 +5,7 @@ import com.neongym.entity.DocumentType;
 import com.neongym.entity.Membership;
 import com.neongym.entity.MembershipPlan;
 import com.neongym.entity.Payment;
+import com.neongym.entity.PaymentConcept;
 import com.neongym.entity.PaymentMethod;
 import com.neongym.entity.UserAccount;
 import com.neongym.repository.ClientRepository;
@@ -60,8 +61,10 @@ public class TestFixtures {
         return c;
     }
 
+    /** Si el nombre ya existe (p. ej. el plan "Mensual" que crea V9), se le agrega un sufijo numérico. */
     public MembershipPlan plan(String name, int days, String price) {
-        return plans.save(new MembershipPlan(name, null, days, new BigDecimal(price)));
+        String unique = plans.existsByNameIgnoreCase(name) ? name + " " + SEQ.incrementAndGet() : name;
+        return plans.save(new MembershipPlan(unique, null, days, new BigDecimal(price)));
     }
 
     /** Membresía insertada directamente (sin las validaciones del servicio), para preparar escenarios. */
@@ -75,12 +78,18 @@ public class TestFixtures {
         return payments.save(new Payment(membership, new BigDecimal(amount), date, method, reference, null, admin()));
     }
 
-    /** Pago ya anulado por el administrador. */
+    /** Matrícula del cliente cobrada con el pago de la membresía indicada. */
+    public Payment enrollment(Membership membership, String amount, LocalDate date) {
+        return payments.save(new Payment(PaymentConcept.ENROLLMENT, membership, new BigDecimal(amount), date,
+                PaymentMethod.CASH, null, null, admin()));
+    }
+
+    /** Pago ya anulado por el administrador (se guarda anulado: no ocupa el lugar del pago válido). */
     public Payment voidedPayment(Membership membership, String amount, LocalDate date, PaymentMethod method,
                                  String reference) {
-        Payment p = payment(membership, amount, date, method, reference);
+        Payment p = new Payment(membership, new BigDecimal(amount), date, method, reference, null, admin());
         p.voidPayment(admin(), "Registrado por error (prueba)");
-        return p;
+        return payments.save(p);
     }
 
     public UserAccount admin() {

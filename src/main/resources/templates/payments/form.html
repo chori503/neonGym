@@ -19,24 +19,30 @@
             <div class="card">
                 <div class="card-body p-4">
                     <form th:action="@{/payments}" th:object="${form}" method="post" class="needs-validation" novalidate
-                          th:attr="data-confirm=|¿Registrar el pago para ${membership.clientName}? Los pagos registrados no se pueden modificar.|">
+                          th:attr="data-confirm=${'¿Registrar el pago de $' + #numbers.formatDecimal(charge.total(), 1, 'COMMA', 2, 'POINT') + ' para ' + membership.clientName + '? Los pagos registrados no se pueden modificar.'}">
                         <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger" role="alert">
                             <p class="mb-0" th:each="err : ${#fields.globalErrors()}" th:text="${err}">Error</p>
                         </div>
                         <input type="hidden" th:field="*{membershipId}">
 
                         <div class="row g-3">
-                            <div class="col-sm-6">
-                                <label for="amount" class="form-label">Monto (USD) <span class="text-danger">*</span></label>
-                                <div class="input-group has-validation">
-                                    <span class="input-group-text">$</span>
-                                    <input type="number" id="amount" th:field="*{amount}" class="form-control"
-                                           th:classappend="${#fields.hasErrors('amount')} ? 'is-invalid'"
-                                           required min="0.01" th:max="${membership.balance()}" step="0.01" inputmode="decimal" data-input="money">
-                                    <div class="invalid-feedback" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}"></div>
-                                    <div class="invalid-feedback" th:unless="${#fields.hasErrors('amount')}"
-                                         th:text="${'Ingrese un monto entre $0.01 y $' + #numbers.formatDecimal(membership.balance(), 1, 'COMMA', 2, 'POINT') + ' (saldo pendiente).'}">
-                                        Monto no válido.</div>
+                            <div class="col-12">
+                                <div class="charge-box">
+                                    <div class="d-flex justify-content-between">
+                                        <span th:text="|Membresía ${membership.planName}|">Membresía Mensual</span>
+                                        <span th:text="${'$' + #numbers.formatDecimal(charge.membershipAmount, 1, 'COMMA', 2, 'POINT')}">$25.00</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between" th:if="${charge.includesEnrollment()}">
+                                        <span>Matrícula <span class="small text-secondary">(única vez, primer pago del cliente)</span></span>
+                                        <span th:text="${'$' + #numbers.formatDecimal(charge.enrollmentAmount, 1, 'COMMA', 2, 'POINT')}">$3.00</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between fw-bold border-top pt-2 mt-2">
+                                        <span>Total a cobrar</span>
+                                        <span class="fs-5" th:text="${'$' + #numbers.formatDecimal(charge.total(), 1, 'COMMA', 2, 'POINT')}">$28.00</span>
+                                    </div>
+                                    <div class="small text-secondary mt-1">
+                                        Se cobra el precio completo en un solo pago; el monto lo calcula el sistema.
+                                    </div>
                                 </div>
                             </div>
                             <div class="col-sm-6">
@@ -99,10 +105,8 @@
                         <dd class="col-7"><span th:replace="~{fragments/membership :: statusBadge(${membership.status})}"></span></dd>
                         <dt class="col-5">Precio aplicado</dt>
                         <dd class="col-7" th:text="${'$' + #numbers.formatDecimal(membership.appliedPrice, 1, 'COMMA', 2, 'POINT')}">$25.00</dd>
-                        <dt class="col-5">Pagado</dt>
-                        <dd class="col-7" th:text="${'$' + #numbers.formatDecimal(membership.paidAmount, 1, 'COMMA', 2, 'POINT')}">$0.00</dd>
-                        <dt class="col-5">Saldo pendiente</dt>
-                        <dd class="col-7 fw-bold" th:text="${'$' + #numbers.formatDecimal(membership.balance(), 1, 'COMMA', 2, 'POINT')}">$25.00</dd>
+                        <dt class="col-5">Pago</dt>
+                        <dd class="col-7"><span class="badge text-bg-danger">Pendiente de pago</span></dd>
                     </dl>
                 </div>
             </div>

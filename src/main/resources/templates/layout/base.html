@@ -40,6 +40,9 @@
                 <a class="nav-link" sec:authorize="hasRole('ADMIN')"
                    th:classappend="${active == 'users'} ? 'active'" th:href="@{/users}">
                     <i class="bi bi-shield-lock"></i> Usuarios</a>
+                <a class="nav-link" sec:authorize="hasRole('ADMIN')"
+                   th:classappend="${active == 'settings'} ? 'active'" th:href="@{/settings}">
+                    <i class="bi bi-gear"></i> Configuración</a>
             </nav>
 
             <div class="mt-auto pt-3 border-top border-secondary-subtle" sec:authorize="isAuthenticated()">

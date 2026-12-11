@@ -49,6 +49,7 @@ public class DashboardService {
                 membershipService.countByStatus(MembershipStatus.SCHEDULED),
                 paymentService.total(new PaymentFilter()),
                 paymentService.total(thisMonth),
+                paymentService.enrollmentIncome(),
                 paymentService.pendingBalance(),
                 properties.expiringSoonDays(),
                 membershipService.expiringSoon(LIST_SIZE),

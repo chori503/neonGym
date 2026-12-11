@@ -16,6 +16,7 @@ import com.neongym.entity.MembershipPlan;
 import com.neongym.repository.MembershipPlanRepository;
 import com.neongym.support.IntegrationTest;
 import java.math.BigDecimal;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -32,6 +33,15 @@ class PlanControllerTest {
 
     @Autowired
     private MembershipPlanRepository plans;
+
+    /**
+     * La migración V9 crea el plan "Mensual" de $25. Estas pruebas parten de una tabla vacía: se borra
+     * dentro de la transacción de la prueba, que se revierte al terminar (no afecta a otras pruebas).
+     */
+    @BeforeEach
+    void startWithoutPlans() {
+        plans.deleteAllInBatch();
+    }
 
     @Test
     @WithMockUser(roles = "ADMIN")

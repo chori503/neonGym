@@ -21,7 +21,8 @@
                     <div class="alert alert-warning small">
                         <i class="bi bi-exclamation-triangle"></i>
                         El pago <strong>no se elimina</strong>: queda registrado como anulado, con su motivo, el usuario y la fecha.
-                        Deja de contar para el saldo de la membresía y para los ingresos, y su referencia puede volver a usarse.
+                        Deja de contar para los ingresos, la membresía vuelve a quedar pendiente de pago y la referencia puede volver a usarse.
+                        Si con este pago se cobró la matrícula del cliente, <strong>la matrícula también se anula</strong> y se cobrará con el siguiente pago.
                         <strong>La anulación no se puede deshacer.</strong>
                     </div>
                     <form th:action="@{/payments/{id}/void(id=${payment.id})}" th:object="${form}" method="post"

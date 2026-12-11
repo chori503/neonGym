@@ -82,8 +82,10 @@ class ResponseTimeMetricsTest {
         long planId = jdbc.queryForObject("SELECT id FROM membership_plans WHERE name = 'Perf Mensual'", Long.class);
         List<Long> freeClients = jdbc.queryForList(
                 "SELECT id FROM clients WHERE document_number LIKE 'PERFA%' ORDER BY id", Long.class);
-        List<Long> openMemberships = jdbc.queryForList(
-                "SELECT id FROM memberships ORDER BY id LIMIT 200", Long.class);
+        List<Long> unpaidMemberships = jdbc.queryForList("""
+                SELECT m.id FROM memberships m JOIN clients c ON c.id = m.client_id
+                WHERE c.document_number LIKE 'PERFP%' ORDER BY m.id
+                """, Long.class);
         AtomicInteger newClient = new AtomicInteger();
         AtomicInteger assignIndex = new AtomicInteger();
         AtomicInteger payIndex = new AtomicInteger();
@@ -110,10 +112,10 @@ class ResponseTimeMetricsTest {
                 () -> post("/memberships", Map.of(
                         "clientId", freeClients.get(assignIndex.getAndIncrement()).toString(),
                         "planId", Long.toString(planId), "startDate", today.toString())), 302));
-        results.add(measure("Registro de pago", "POST /payments",
+        results.add(measure("Registro de pago (membresía + matrícula)", "POST /payments",
                 () -> post("/payments", Map.of(
-                        "membershipId", openMemberships.get(payIndex.getAndIncrement() % openMemberships.size()).toString(),
-                        "amount", "0.01", "paymentDate", today.toString(), "method", "CASH")), 302));
+                        "membershipId", unpaidMemberships.get(payIndex.getAndIncrement()).toString(),
+                        "paymentDate", today.toString(), "method", "CASH")), 302));
         results.add(measure("Registro de cliente con datos inválidos", "POST /clients",
                 () -> post("/clients", Map.of("firstName", "", "lastName", "", "documentNumber", "12345678-5")), 200));
         results.add(measure("Consulta de registro inexistente", "GET /clients/999999999",
@@ -139,14 +141,18 @@ class ResponseTimeMetricsTest {
                 FROM clients c, membership_plans p, users u
                 WHERE c.document_number LIKE 'PERF0%' AND p.name = 'Perf Mensual' AND u.username = 'admin'
                 """);
+        // Un pago completo por membresía y la matrícula de cada cliente (con su pago)
         jdbc.update("""
-                INSERT INTO payments (membership_id, amount, payment_date, method, registered_by)
-                SELECT m.id, 10.00, m.start_date, 'CASH', u.id FROM memberships m, users u WHERE u.username = 'admin'
+                INSERT INTO payments (membership_id, client_id, concept, amount, payment_date, method, reference,
+                                      registered_by)
+                SELECT m.id, m.client_id, 'MEMBERSHIP', m.applied_price, m.start_date, 'CARD', 'PERF-REF-' || m.id, u.id
+                FROM memberships m, users u WHERE u.username = 'admin'
                 """);
         jdbc.update("""
-                INSERT INTO payments (membership_id, amount, payment_date, method, reference, registered_by)
-                SELECT m.id, 5.00, m.start_date, 'CARD', 'PERF-REF-' || m.id, u.id
-                FROM memberships m, users u WHERE u.username = 'admin' AND m.id % 2 = 0
+                INSERT INTO payments (membership_id, client_id, concept, amount, payment_date, method, reference,
+                                      registered_by)
+                SELECT m.id, m.client_id, 'ENROLLMENT', 3.00, m.start_date, 'CARD', 'PERF-REF-' || m.id, u.id
+                FROM memberships m, users u WHERE u.username = 'admin'
                 """);
         // Clientes sin membresía para medir la asignación
         jdbc.update("""
@@ -154,6 +160,18 @@ class ResponseTimeMetricsTest {
                 SELECT 'Libre', 'Rendimiento', 'PASSPORT', 'PERFA' || lpad(g::text, 5, '0'), CURRENT_DATE
                 FROM generate_series(1, ?) g
                 """, WARMUP + SAMPLES);
+        // Clientes con una membresía sin pagar, para medir el registro del pago (con matrícula)
+        jdbc.update("""
+                INSERT INTO clients (first_name, last_name, document_type, document_number, registration_date)
+                SELECT 'Deudor', 'Rendimiento', 'PASSPORT', 'PERFP' || lpad(g::text, 5, '0'), CURRENT_DATE
+                FROM generate_series(1, ?) g
+                """, WARMUP + SAMPLES);
+        jdbc.update("""
+                INSERT INTO memberships (client_id, plan_id, start_date, end_date, applied_price, created_by)
+                SELECT c.id, p.id, CURRENT_DATE, CURRENT_DATE + 29, 25.00, u.id
+                FROM clients c, membership_plans p, users u
+                WHERE c.document_number LIKE 'PERFP%' AND p.name = 'Perf Mensual' AND u.username = 'admin'
+                """);
 
         Map<String, Integer> dataset = new LinkedHashMap<>();
         dataset.put("Clientes", jdbc.queryForObject("SELECT count(*) FROM clients", Integer.class));

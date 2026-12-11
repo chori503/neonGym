@@ -39,6 +39,13 @@
                     </select>
                 </div>
                 <div class="col-sm-6 col-md-2">
+                    <label class="form-label small mb-1" for="concept">Concepto</label>
+                    <select id="concept" th:field="*{concept}" class="form-select">
+                        <option value="">Todos</option>
+                        <option th:each="c : ${concepts}" th:value="${c}" th:text="${c.label}">Membresía</option>
+                    </select>
+                </div>
+                <div class="col-sm-6 col-md-2">
                     <label class="form-label small mb-1" for="method">Método</label>
                     <select id="method" th:field="*{method}" class="form-select">
                         <option value="">Todos</option>
@@ -56,6 +63,7 @@
                         <p class="mb-0" th:if="${#fields.hasErrors('from') or #fields.hasErrors('to')}">Ingrese fechas válidas.</p>
                         <p class="mb-0" th:if="${#fields.hasErrors('method')}">Método de pago no válido.</p>
                         <p class="mb-0" th:if="${#fields.hasErrors('state')}">Estado no válido.</p>
+                        <p class="mb-0" th:if="${#fields.hasErrors('concept')}">Concepto no válido.</p>
                     </div>
                 </div>
             </form>

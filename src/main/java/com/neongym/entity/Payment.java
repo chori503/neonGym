@@ -17,7 +17,8 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 /**
- * Pago registrado de una membresía. El cliente se obtiene a través de la membresía.
+ * Pago registrado: el de una membresía (uno por membresía, por el precio completo) o el de la
+ * matrícula del cliente (una vez, cobrada junto con su primer pago).
  * Los pagos no se editan ni se eliminan: un pago erróneo se anula (queda registrado quién,
  * cuándo y por qué) y deja de contar para el saldo y los ingresos.
  */
@@ -32,6 +33,15 @@ public class Payment {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "membership_id", nullable = false)
     private Membership membership;
+
+    /** Mismo cliente de la membresía (lo garantiza una clave foránea compuesta en PostgreSQL). */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "client_id", nullable = false)
+    private Client client;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PaymentConcept concept = PaymentConcept.MEMBERSHIP;
 
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal amount;
@@ -73,9 +83,20 @@ public class Payment {
         // requerido por JPA
     }
 
+    /** Pago de la membresía. */
     public Payment(Membership membership, BigDecimal amount, LocalDate paymentDate, PaymentMethod method,
                    String reference, String notes, UserAccount registeredBy) {
+        this(PaymentConcept.MEMBERSHIP, membership, amount, paymentDate, method, reference, notes, registeredBy);
+    }
+
+    /**
+     * @param concept    membresía o matrícula; la matrícula se asocia a la membresía con cuyo pago se cobró
+     */
+    public Payment(PaymentConcept concept, Membership membership, BigDecimal amount, LocalDate paymentDate,
+                   PaymentMethod method, String reference, String notes, UserAccount registeredBy) {
+        this.concept = concept;
         this.membership = membership;
+        this.client = membership.getClient();
         this.amount = amount;
         this.paymentDate = paymentDate;
         this.method = method;
@@ -99,6 +120,14 @@ public class Payment {
 
     public Long getId() {
         return id;
+    }
+
+    public Client getClient() {
+        return client;
+    }
+
+    public PaymentConcept getConcept() {
+        return concept;
     }
 
     public Membership getMembership() {

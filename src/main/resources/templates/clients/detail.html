@@ -46,6 +46,15 @@
                 <dd class="col-sm-8 col-lg-9" th:text="${client.email} ?: 'No registrado'">correo</dd>
                 <dt class="col-sm-4 col-lg-3">Dirección</dt>
                 <dd class="col-sm-8 col-lg-9" th:text="${client.address} ?: 'No registrada'">Dirección</dd>
+                <dt class="col-sm-4 col-lg-3">Matrícula</dt>
+                <dd class="col-sm-8 col-lg-9">
+                    <span th:if="${enrollment.paid}" class="badge text-bg-success">Pagada</span>
+                    <span th:if="${enrollment.paid}"
+                          th:text="|${'$' + #numbers.formatDecimal(enrollment.amount, 1, 'COMMA', 2, 'POINT')} el ${#temporals.format(enrollment.paidOn, 'dd/MM/yyyy')}|">$3.00</span>
+                    <span th:unless="${enrollment.paid}" class="badge text-bg-warning">Pendiente</span>
+                    <span th:unless="${enrollment.paid}" class="text-secondary small"
+                          th:text="|Se cobrarán ${'$' + #numbers.formatDecimal(enrollment.amount, 1, 'COMMA', 2, 'POINT')} junto con el primer pago de membresía|">Se cobrará…</span>
+                </dd>
                 <dt class="col-sm-4 col-lg-3">Fecha de registro</dt>
                 <dd class="col-sm-8 col-lg-9" th:text="${#temporals.format(client.registrationDate, 'dd/MM/yyyy')}">01/01/2026</dd>
             </dl>

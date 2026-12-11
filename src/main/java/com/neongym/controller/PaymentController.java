@@ -4,12 +4,15 @@ import com.neongym.controller.support.PageLinks;
 import com.neongym.dto.MembershipView;
 import com.neongym.dto.PaymentFilter;
 import com.neongym.dto.PaymentForm;
+import com.neongym.dto.PaymentReceipt;
 import com.neongym.dto.PaymentView;
 import com.neongym.dto.VoidPaymentForm;
+import com.neongym.entity.PaymentConcept;
 import com.neongym.entity.PaymentMethod;
 import com.neongym.exception.BusinessException;
 import com.neongym.exception.InvalidFieldException;
 import com.neongym.service.MembershipService;
+import com.neongym.service.Money;
 import com.neongym.service.PaymentService;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
@@ -54,6 +57,11 @@ public class PaymentController {
         return PaymentMethod.values();
     }
 
+    @ModelAttribute("concepts")
+    public PaymentConcept[] concepts() {
+        return PaymentConcept.values();
+    }
+
     @ModelAttribute("states")
     public PaymentFilter.State[] states() {
         return PaymentFilter.State.values();
@@ -71,6 +79,7 @@ public class PaymentController {
         params.put("to", filter.getTo() == null ? null : filter.getTo().toString());
         params.put("method", filter.getMethod() == null ? null : filter.getMethod().name());
         params.put("state", filter.getState() == PaymentFilter.State.VALID ? null : filter.getState().name());
+        params.put("concept", filter.getConcept() == null ? null : filter.getConcept().name());
         model.addAttribute("pageBaseUrl", PageLinks.baseUrl("/payments", params));
 
         if (result.hasErrors()) {
@@ -100,14 +109,11 @@ public class PaymentController {
         }
         MembershipView membership = membershipService.findById(membershipId);
         if (!membership.canReceivePayment()) {
-            redirect.addFlashAttribute("errorMessage", membership.balance().signum() == 0
-                    ? "La membresía ya está pagada en su totalidad"
-                    : "No se pueden registrar pagos en una membresía cancelada");
+            redirect.addFlashAttribute("errorMessage", cannotPayReason(membership));
             return "redirect:/clients/" + membership.clientId();
         }
         PaymentForm form = new PaymentForm();
         form.setMembershipId(membershipId);
-        form.setAmount(membership.balance());
         form.setPaymentDate(paymentService.today());
         form.setMethod(PaymentMethod.CASH);
         model.addAttribute("form", form);
@@ -125,10 +131,13 @@ public class PaymentController {
             return prepareForm(membership, model);
         }
         try {
-            PaymentView payment = paymentService.register(form, principal.getName());
-            redirect.addFlashAttribute("successMessage", "Pago de $" + payment.amount().toPlainString()
-                    + " registrado para " + payment.clientName());
-            return "redirect:/clients/" + payment.clientId();
+            PaymentReceipt receipt = paymentService.register(form, principal.getName());
+            redirect.addFlashAttribute("successMessage", "Pago de " + Money.format(receipt.total())
+                    + " registrado para " + receipt.clientName() + " (membresía " + receipt.planName() + " "
+                    + Money.format(receipt.membershipAmount())
+                    + (receipt.includesEnrollment() ? " + matrícula " + Money.format(receipt.enrollmentAmount()) : "")
+                    + ")");
+            return "redirect:/clients/" + receipt.clientId();
         } catch (InvalidFieldException ex) {
             result.rejectValue(ex.getField(), ex.getErrorCode(), ex.getMessage());
             return prepareForm(membership, model);
@@ -145,6 +154,11 @@ public class PaymentController {
             redirect.addFlashAttribute("errorMessage", "El pago ya está anulado");
             return "redirect:/clients/" + payment.clientId();
         }
+        if (payment.concept() == PaymentConcept.ENROLLMENT) {
+            redirect.addFlashAttribute("errorMessage",
+                    "La matrícula se anula junto con el pago de la membresía con el que se cobró");
+            return "redirect:/clients/" + payment.clientId();
+        }
         model.addAttribute("payment", payment);
         model.addAttribute("form", new VoidPaymentForm());
         return "payments/void";
@@ -156,9 +170,12 @@ public class PaymentController {
                               RedirectAttributes redirect) {
         if (!result.hasErrors()) {
             try {
-                PaymentView voided = paymentService.voidPayment(id, form.getReason(), principal.getName());
-                redirect.addFlashAttribute("successMessage", "Pago de $" + voided.amount().toPlainString()
-                        + " de " + voided.clientName() + " anulado. Ya no cuenta para el saldo ni los ingresos");
+                PaymentService.VoidResult voidResult = paymentService.voidPayment(id, form.getReason(), principal.getName());
+                PaymentView voided = voidResult.payment();
+                redirect.addFlashAttribute("successMessage", "Pago de " + Money.format(voided.amount())
+                        + " de " + voided.clientName() + " anulado"
+                        + (voidResult.enrollmentAlsoVoided() ? ", junto con la matrícula cobrada con él" : "")
+                        + ". La membresía queda pendiente de pago");
                 return "redirect:/clients/" + voided.clientId();
             } catch (BusinessException ex) {
                 result.reject("business", ex.getMessage());
@@ -168,8 +185,23 @@ public class PaymentController {
         return "payments/void";
     }
 
+    private static String cannotPayReason(MembershipView membership) {
+        if (membership.status() == com.neongym.entity.MembershipStatus.CANCELLED) {
+            return "No se pueden registrar pagos en una membresía cancelada";
+        }
+        if (membership.appliedPrice().signum() == 0) {
+            return "La membresía no tiene costo; no requiere pago";
+        }
+        if (membership.paidAmount().compareTo(membership.appliedPrice()) < 0) {
+            return "La membresía tiene un pago parcial del modelo anterior: un administrador debe anularlo "
+                    + "para registrar el pago completo";
+        }
+        return "La membresía ya tiene su pago registrado";
+    }
+
     private String prepareForm(MembershipView membership, Model model) {
         model.addAttribute("membership", membership);
+        model.addAttribute("charge", paymentService.chargeFor(membership.id()));
         model.addAttribute("minPaymentDate", paymentService.minPaymentDate());
         model.addAttribute("today", paymentService.today());
         return "payments/form";

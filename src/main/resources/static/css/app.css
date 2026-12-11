@@ -155,3 +155,7 @@ body { background: var(--ng-content-bg); }
 /* ---------- Pagos anulados ---------- */
 .payment-voided td { color: #8a8fa3; }
 .payment-voided .payment-amount { text-decoration: line-through; }
+
+/* ---------- Desglose del cobro ---------- */
+.charge-box { background: #f6f8fb; border: 1px solid #e3e7ef; border-radius: .5rem; padding: .85rem 1rem; }
+.charge-box > div + div { margin-top: .35rem; }

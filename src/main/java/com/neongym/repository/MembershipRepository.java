@@ -41,11 +41,12 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
     @Query("SELECT m FROM Membership m WHERE m.id = :id")
     Optional<Membership> findByIdForUpdate(@Param("id") Long id);
 
-    /** Membresías no canceladas con saldo pendiente, filtradas por cliente (para registrar pagos). */
+    /** Membresías no canceladas, con costo y sin pago registrado, filtradas por cliente (para cobrarlas). */
     @Query(value = """
             SELECT m FROM Membership m JOIN FETCH m.client c JOIN FETCH m.plan
             WHERE m.cancelled = false
-              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m AND p.voided = false)
+              AND m.appliedPrice > 0
+              AND NOT EXISTS (SELECT 1 FROM Payment p WHERE p.membership = m AND p.voided = false AND p.concept = com.neongym.entity.PaymentConcept.MEMBERSHIP)
               AND (LOWER(c.firstName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(c.lastName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(CONCAT(c.firstName, ' ', c.lastName)) LIKE :pattern ESCAPE '\\'
@@ -54,7 +55,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Long>, J
             countQuery = """
             SELECT COUNT(m) FROM Membership m JOIN m.client c
             WHERE m.cancelled = false
-              AND m.appliedPrice > (SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.membership = m AND p.voided = false)
+              AND m.appliedPrice > 0
+              AND NOT EXISTS (SELECT 1 FROM Payment p WHERE p.membership = m AND p.voided = false AND p.concept = com.neongym.entity.PaymentConcept.MEMBERSHIP)
               AND (LOWER(c.firstName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(c.lastName) LIKE :pattern ESCAPE '\\'
                 OR LOWER(CONCAT(c.firstName, ' ', c.lastName)) LIKE :pattern ESCAPE '\\'

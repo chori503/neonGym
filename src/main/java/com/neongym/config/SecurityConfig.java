@@ -33,6 +33,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/memberships/*/cancel").hasRole("ADMIN")
                 // Anular un pago es exclusivo de ADMIN (formulario y acción)
                 .requestMatchers("/payments/*/void").hasRole("ADMIN")
+                // Configuración del sistema (monto de la matrícula)
+                .requestMatchers("/settings/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login")

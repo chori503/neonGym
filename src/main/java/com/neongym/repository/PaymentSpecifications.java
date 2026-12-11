@@ -3,6 +3,7 @@ package com.neongym.repository;
 import com.neongym.entity.Client;
 import com.neongym.entity.Membership;
 import com.neongym.entity.Payment;
+import com.neongym.entity.PaymentConcept;
 import com.neongym.entity.PaymentMethod;
 import jakarta.persistence.criteria.Join;
 import java.time.LocalDate;
@@ -39,6 +40,10 @@ public final class PaymentSpecifications {
 
     public static Specification<Payment> isVoided(boolean voided) {
         return (root, query, cb) -> cb.equal(root.get("voided"), voided);
+    }
+
+    public static Specification<Payment> hasConcept(PaymentConcept concept) {
+        return (root, query, cb) -> cb.equal(root.get("concept"), concept);
     }
 
     public static Specification<Payment> hasMethod(PaymentMethod method) {

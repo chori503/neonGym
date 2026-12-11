@@ -15,6 +15,7 @@ public record DashboardSummary(
         long scheduledMemberships,
         BigDecimal totalIncome,
         BigDecimal monthIncome,
+        BigDecimal enrollmentIncome,
         BigDecimal pendingBalance,
         int expiringSoonDays,
         List<MembershipView> expiringSoon,

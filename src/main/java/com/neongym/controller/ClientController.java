@@ -100,6 +100,7 @@ public class ClientController {
         model.addAttribute("client", clientService.findById(id));
         model.addAttribute("memberships", membershipService.historyForClient(id));
         model.addAttribute("payments", paymentService.historyForClient(id));
+        model.addAttribute("enrollment", paymentService.enrollmentOf(id));
         return "clients/detail";
     }
 

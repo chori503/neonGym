@@ -1,5 +1,6 @@
 package com.neongym.dto;
 
+import com.neongym.entity.PaymentConcept;
 import com.neongym.entity.PaymentMethod;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -36,12 +37,15 @@ public class PaymentFilter {
 
     private State state = State.VALID;
 
+    private PaymentConcept concept;
+
     public boolean isInvertedRange() {
         return from != null && to != null && from.isAfter(to);
     }
 
     public boolean isEmpty() {
-        return (q == null || q.isBlank()) && from == null && to == null && method == null && state == State.VALID;
+        return (q == null || q.isBlank()) && from == null && to == null && method == null && state == State.VALID
+                && concept == null;
     }
 
     public String getQ() {
@@ -82,5 +86,13 @@ public class PaymentFilter {
 
     public void setState(State state) {
         this.state = state == null ? State.VALID : state;
+    }
+
+    public PaymentConcept getConcept() {
+        return concept;
+    }
+
+    public void setConcept(PaymentConcept concept) {
+        this.concept = concept;
     }
 }

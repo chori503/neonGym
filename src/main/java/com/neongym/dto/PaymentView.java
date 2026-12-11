@@ -1,6 +1,7 @@
 package com.neongym.dto;
 
 import com.neongym.entity.Payment;
+import com.neongym.entity.PaymentConcept;
 import com.neongym.entity.PaymentMethod;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -11,7 +12,7 @@ public record PaymentView(Long id, Long membershipId, Long clientId, String clie
                           String planName, LocalDate membershipStart, LocalDate membershipEnd, BigDecimal amount,
                           LocalDate paymentDate, PaymentMethod method, String reference, String notes,
                           String registeredBy, boolean voided, OffsetDateTime voidedAt, String voidedBy,
-                          String voidReason) {
+                          String voidReason, PaymentConcept concept) {
 
     public static PaymentView from(Payment p) {
         var m = p.getMembership();
@@ -20,6 +21,6 @@ public record PaymentView(Long id, Long membershipId, Long clientId, String clie
                 m.getPlan().getName(), m.getStartDate(), m.getEndDate(), p.getAmount(), p.getPaymentDate(),
                 p.getMethod(), p.getReference(), p.getNotes(), p.getRegisteredBy().getUsername(),
                 p.isVoided(), p.getVoidedAt(), p.isVoided() ? p.getVoidedBy().getUsername() : null,
-                p.getVoidReason());
+                p.getVoidReason(), p.getConcept());
     }
 }
